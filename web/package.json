@@ -1,0 +1,17 @@
+{
+  "name": "kaze-rush-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "game": "cd ../game3 && npm run build && cd ../web && node scripts/copy-game.mjs",
+    "dev": "npm run game && next dev",
+    "build": "npm run game && next build",
+    "serve": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "trystero": "0.27.0"
+  }
+}

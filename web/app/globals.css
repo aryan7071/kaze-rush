@@ -1,0 +1,75 @@
+:root { --ink: #1b1446; --sun: #ffd23f; --pink: #ff4f8b; --cyan: #7af7ff; --panel: rgba(20, 15, 58, .88); --line: #3d3391; }
+html, body { margin: 0; height: 100%; background: #0b0a2a; color: #fff; font-family: "Trebuchet MS", "Segoe UI", sans-serif; }
+button, input, select { font: inherit; }
+h1 { margin: 0; font-size: clamp(44px, 6vw, 84px); font-style: italic; font-weight: 900; letter-spacing: -.02em; color: var(--sun); transform: skewX(-8deg);
+  text-shadow: 0 4px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 -4px 0 var(--ink), 7px 8px 0 var(--ink); }
+h1 span { color: var(--pink); }
+
+/* before the engine is up */
+.boot { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(1200px 700px at 50% 20%, #3a2f9a 0%, #17124a 55%, #0b0a2a 100%); }
+.boot h1 { font-size: clamp(52px, 10vw, 128px); }
+.note { margin: 0; color: var(--cyan); text-align: center; font-weight: 700; }
+.bad { margin: 0; color: #ff9db9; font-weight: 700; }
+
+/* the home screen: a column down the left, the game running behind it with your rider on the right */
+.side { position: fixed; left: 0; top: 0; bottom: 0; z-index: 30; width: min(100vw, 520px); box-sizing: border-box; padding: 26px 30px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto;
+  background: linear-gradient(90deg, rgba(11, 10, 42, .93) 0%, rgba(11, 10, 42, .78) 62%, rgba(11, 10, 42, 0) 100%); }
+.card { width: min(100%, 400px); box-sizing: border-box; display: flex; flex-direction: column; gap: 11px; padding: 20px; border-radius: 16px; background: var(--panel); border: 4px solid var(--ink); box-shadow: 0 10px 0 rgba(0, 0, 0, .25); }
+.tag { margin: 0; color: var(--cyan); font-weight: 700; letter-spacing: .03em; font-size: 14px; }
+.card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--sun); }
+.card input:not([type=range]), .card select { padding: 11px 14px; border-radius: 10px; border: 3px solid var(--line); background: #100c38; color: #fff; font-size: 17px; font-weight: 700; min-width: 0; flex: 1; }
+.card input:focus, .card select:focus { outline: none; border-color: var(--cyan); }
+.card input[type=range] { width: 100%; accent-color: var(--pink); margin: 0; }
+.card button { padding: 11px 16px; border-radius: 10px; border: 3px solid var(--ink); background: var(--line); color: #fff; font-weight: 900; font-size: 16px; cursor: pointer; flex: 1; }
+.card button:hover:not(:disabled) { background: #5346c4; }
+.card button:disabled { opacity: .45; cursor: default; }
+.card button i { display: block; font-size: 12px; font-weight: 400; font-style: normal; color: var(--cyan); }
+.card button.big { background: var(--pink); font-size: 22px; font-style: italic; padding: 14px 16px; flex: none; }
+.card button.big:hover:not(:disabled) { background: #ff73a3; }
+.card .row { display: flex; gap: 10px; }
+.card h2 { margin: 0; font-size: 22px; font-style: italic; color: var(--sun); }
+.card h3 { margin: 4px 0 -4px; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--sun); }
+.card h3 b { color: #fff; font-size: 15px; margin-left: 6px; } .card h3 i { color: #b9b3e6; font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 400; margin-left: 6px; }
+.hint { margin: 0; font-size: 13px; line-height: 1.4; color: #b9b3e6; }
+.fine { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: #b9b3e6; }
+.fine a { color: var(--cyan); cursor: pointer; text-decoration: underline; }
+.opts { display: flex; flex-direction: column; gap: 9px; }
+.seg { display: flex; gap: 6px; }
+.seg button { padding: 9px 8px; font-size: 14px; background: #100c38; border-color: var(--line); }
+.seg button.on { background: var(--cyan); color: var(--ink); border-color: var(--ink); }
+.seg button.on:hover:not(:disabled) { background: var(--cyan); }
+.seg button:disabled { opacity: 1; cursor: default; } .seg button:disabled:not(.on) { opacity: .35; }
+
+/* the room */
+.code { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .18em; color: var(--sun); font-weight: 700; }
+.code b { font-size: 24px; letter-spacing: .06em; color: #fff; font-style: italic; flex: 1; }
+.code button { flex: none; font-size: 13px; padding: 8px 10px; }
+.who { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-weight: 700; }
+.who li { display: flex; align-items: center; gap: 9px; }
+.who img { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); object-fit: cover; background: #100c38; }
+.who i { font-weight: 400; color: var(--cyan); font-size: 12px; font-style: normal; }
+
+/* sheets: rider and board, settings, credits. They sit over the left column, so the rider stays in view. */
+.sheet { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: flex-start; padding: 24px 30px; overflow-y: auto;
+  background: linear-gradient(90deg, rgba(11, 10, 42, .95) 0%, rgba(11, 10, 42, .7) 40%, rgba(11, 10, 42, 0) 75%); }
+.sheet .card { width: min(100%, 440px); margin: auto 0; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.grid button { padding: 5px 5px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; background: #100c38; border-color: var(--line); }
+.grid button.on { border-color: var(--sun); background: #2a2380; box-shadow: 0 0 0 2px var(--sun); }
+.grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 7px; display: block; }
+.grid.decks u { display: block; width: 100%; height: 22px; border-radius: 11px; border: 2px solid var(--ink); box-sizing: border-box; }
+.keys { margin: 0; font-size: 13px; line-height: 2; color: #d8d4f5; }
+kbd { display: inline-block; min-width: 14px; padding: 1px 6px; margin-right: 3px; border-radius: 5px; border: 2px solid var(--line); background: #100c38; color: #fff; font: inherit; font-weight: 700; font-size: 12px; text-align: center; }
+.credits { margin: 0; padding: 0 0 0 16px; font-size: 13px; line-height: 1.5; color: #d8d4f5; display: flex; flex-direction: column; gap: 6px; }
+.credits b { color: var(--sun); }
+
+/* during play */
+.gear { position: fixed; right: 16px; top: 104px; z-index: 20; width: 38px; height: 38px; border-radius: 10px; border: 3px solid var(--ink); background: rgba(20, 15, 58, .7); color: #fff; font-size: 18px; cursor: pointer; }
+.gear:hover { background: #5346c4; }
+.after { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 12px; }
+.after button { padding: 11px 18px; border-radius: 10px; border: 3px solid var(--ink); background: var(--line); color: #fff; font-weight: 900; font-size: 16px; cursor: pointer; }
+.after button.big { background: var(--pink); font-size: 20px; font-style: italic; }
+.after span { color: var(--cyan); font-weight: 700; text-shadow: 0 2px 0 var(--ink); }
+
+@media (max-width: 700px) { .side { width: 100vw; padding: 16px; background: rgba(11, 10, 42, .82); } .sheet { padding: 12px; background: rgba(11, 10, 42, .9); } }

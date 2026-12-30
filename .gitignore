@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+.vercel/
+*.log
+.env*
+
+# built by web/scripts/copy-game.mjs from game3
+web/public/game/
+
+# earlier prototypes, superseded by game3 (kept on disk, not in the repository)
+/game/
+/concept/

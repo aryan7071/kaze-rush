@@ -1,0 +1,5 @@
+* text=auto eol=lf
+game3/assets/avatar.js -text -diff
+*.vrm binary
+*.webp binary
+*.png binary
