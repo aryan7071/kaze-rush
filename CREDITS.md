@@ -35,6 +35,15 @@ conditions, so they stay out.
 
 pixiv asks one thing of CC0 users: "please refrain from doing anything that might harm or disturb other people".
 
+## Inspiration
+
+Kaze Rush was inspired by **Sora Drift** by Somnath Mahanta ([@SomnathMhnta](https://x.com/SomnathMhnta)).
+
+- Original post: https://x.com/SomnathMhnta/status/2136386029099868243
+- Play it: https://somnath-07.github.io/sora-drift/
+
+Kaze Rush is a separate project and is not affiliated with Sora Drift. No code or assets from it are used here.
+
 ## Made for this game (no third-party material)
 
 - The road, terrain, sea, sky, weather, trees, grass, houses, shops, shrines, cars, barriers, skateboards and all
