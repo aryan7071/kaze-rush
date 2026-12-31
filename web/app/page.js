@@ -91,6 +91,9 @@ export default function Page() {
     return () => { if (net.current) net.current.leave(); };
   }, []);
 
+  // A sheet open over the game: the thumb controls let go until it closes.
+  useEffect(() => { if (api.current) api.current.away(screen === 'play' && !!panel); }, [panel, screen]);
+
   // Esc during play: the settings sheet, with the way out.
   useEffect(() => {
     const onKey = e => { if (e.code === 'Escape') setPanel(p => (p ? null : screen === 'play' ? 'settings' : null)); };
@@ -227,8 +230,10 @@ export default function Page() {
               <input type="range" min="0" max="100" value={vol.music} onChange={e => loud({ ...vol, music: Number(e.target.value) })} />
               <h3>Sound effects <b>{vol.sfx}</b></h3>
               <input type="range" min="0" max="100" value={vol.sfx} onChange={e => loud({ ...vol, sfx: Number(e.target.value) })} />
-              <h3>Keys</h3>
-              <p className="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Space</kbd> jump, hold for a super jump &nbsp; <kbd>Q</kbd><kbd>E</kbd> hit &nbsp; <kbd>F</kbd> trick &nbsp; <kbd>Shift</kbd> boost &nbsp; <kbd>Tab</kbd> all tricks</p>
+              <h3 className="keyed">Keys</h3>
+              <p className="keys keyed"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Space</kbd> jump, hold for a super jump &nbsp; <kbd>Q</kbd><kbd>E</kbd> hit &nbsp; <kbd>F</kbd> trick &nbsp; <kbd>Shift</kbd> boost &nbsp; <kbd>Tab</kbd> all tricks</p>
+              <h3 className="fingers">Controls</h3>
+              <p className="keys fingers"><kbd>Stick</kbd> steer, pull down to brake, flick up or down in the air to flip &nbsp; <kbd>Jump</kbd> hold for a super jump, tap again in the air &nbsp; <kbd>Flip</kbd><kbd>Grab</kbd> tap for board tricks, hold for grabs &nbsp; <kbd>Hit</kbd> kick, or slap a rider right beside you &nbsp; <kbd>Boost</kbd> uses flow</p>
               {playing && <div className="row">
                 <button onClick={() => toMenu(room ? 'lobby' : 'home')}>{room ? 'Back to the room' : 'Quit to menu'}</button>
                 {room && <button onClick={leaveRoom}>Leave room</button>}

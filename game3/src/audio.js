@@ -71,7 +71,7 @@ export function makeAudio() {
     return { g, f };
   }
   function start() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     // out: every sound effect. mus: the music. Both meet at a limiter so that loud moments squash instead of crackling.
     ctx = new AC(); out = ctx.createGain(); out.gain.value = SFX_GAIN * vol.sfx;

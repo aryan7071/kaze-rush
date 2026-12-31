@@ -72,4 +72,17 @@ kbd { display: inline-block; min-width: 14px; padding: 1px 6px; margin-right: 3p
 .after button.big { background: var(--pink); font-size: 20px; font-style: italic; }
 .after span { color: var(--cyan); font-weight: 700; text-shadow: 0 2px 0 var(--ink); }
 
+.fingers { display: none; }
 @media (max-width: 700px) { .side { width: 100vw; padding: 16px; background: rgba(11, 10, 42, .82); } .sheet { padding: 12px; background: rgba(11, 10, 42, .9); } }
+
+/* phones and tablets (the engine puts .touch on the body): clear of the notch and the home bar, and sized for thumbs */
+body.touch .keyed { display: none; } body.touch .fingers { display: block; }
+body.touch .side, body.touch .sheet { overscroll-behavior: contain; padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
+body.touch .side { width: min(100vw, calc(480px + env(safe-area-inset-left, 0px))); }
+body.touch .side .card { flex-shrink: 0; }
+body.touch .side h1 { font-size: 44px; }
+body.touch .code { flex-wrap: wrap; }
+body.touch .gear { right: calc(12px + env(safe-area-inset-right, 0px)); top: calc(56px + env(safe-area-inset-top, 0px)); width: 44px; height: 44px; touch-action: manipulation; }
+body.touch .after { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: 94vw; }
+body.touch .after button { touch-action: manipulation; }
+@media (orientation: portrait) { body.touch .side { width: 100vw; } body.touch .after { flex-direction: column; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); text-align: center; } }

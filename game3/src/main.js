@@ -12,6 +12,7 @@ import { makeFx, KIND } from './fx.js';
 import { makeAudio } from './audio.js';
 import { makeFoes, foeColor } from './foes.js';
 import { mountHud } from './hud.js';
+import { isTouch, makeTouch } from './touch.js';
 import { packState, validState, makeRemote } from './remote.js';
 
 // How the other riders look: hair colour, a tint for the clothes, and the colour of the name over their head.
@@ -39,7 +40,8 @@ window.addEventListener('unhandledrejection', e => fail(e.reason));
 let api = null;
 
 try {
-  const q = new URLSearchParams(location.search), TS = Number(q.get('slow') || 1);
+  const q = new URLSearchParams(location.search), TS = Number(q.get('slow') || 1), onTouch = isTouch(q);
+  document.body.classList.toggle('touch', onTouch);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.debug.onShaderError = (gl, prog, vs, fs) => fail('shader: ' + (gl.getShaderInfoLog(vs) || '') + (gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(prog) || ''));
@@ -129,18 +131,40 @@ try {
   window.addEventListener('keydown', e => { if (!menu && e.code === 'Tab') { e.preventDefault(); setFull(true); } });
   window.addEventListener('keyup', e => { if (!menu && e.code === 'Tab') { e.preventDefault(); setFull(false); } });
   let started = !!q.get('auto');
+  // The keyboard and the thumb controls both come through here.
+  let upHeld = false, away = false;                                                         // up as the player holds it (on touch, pushing is added to it); away: a menu is open over the game
+  function press(k) {
+    sfx.start(); if (race.over) return;
+    const was = onTouch && k === 'up' ? upHeld : input[k]; if (k === 'up') upHeld = true;
+    if (frozen > 0) { input[k] = true; return; }                                           // held through the countdown: it counts from GO
+    if (!started) setHelp(false); started = true; document.body.classList.add('playing');
+    if (k === 'jump' && !was) input.jumpHit = true;
+    if (HITS[k] && !was) input[HITS[k]] = true;
+    input[k] = true;
+  }
+  function release(k) { if (k === 'jump' && input.jump) input.jumpRel = true; cancel(k); }
+  function cancel(k) { input[k] = false; if (k === 'up') upHeld = false; }                  // let go, without a held jump going off
+  function letGo() { for (const k in input) input[k] = false; upHeld = false; if (touch) touch.cancel(); }
   if (started) { document.body.classList.add('playing'); setHelp(false); }
   window.addEventListener('keydown', e => {
     const k = KEYS[e.code]; if (!k || menu) return;                                       // behind the home screen the keys belong to the page
-    e.preventDefault(); sfx.start(); if (race.over) return;
-    if (frozen > 0) { input[k] = true; return; }                                           // held through the countdown: it counts from GO
-    if (!started) setHelp(false); started = true; document.body.classList.add('playing');
-    if (k === 'jump' && !input.jump) input.jumpHit = true;
-    if (HITS[k] && !input[k]) input[HITS[k]] = true;
-    input[k] = true;
+    e.preventDefault(); press(k);
   });
-  window.addEventListener('keyup', e => { const k = KEYS[e.code]; if (!k || menu) return; e.preventDefault(); if (k === 'jump' && input.jump) input.jumpRel = true; input[k] = false; });
-  window.addEventListener('blur', () => { for (const k in input) input[k] = false; setFull(false); if (started) setHelp(false); });
+  window.addEventListener('keyup', e => { const k = KEYS[e.code]; if (!k || menu) return; e.preventDefault(); release(k); });
+  window.addEventListener('blur', () => { letGo(); setFull(false); if (started) setHelp(false); });
+
+  // Is another rider close enough beside you for a slap to land? (the same reach as in player.js)
+  function riderBeside() {
+    const fwx = Math.sin(pl.yaw), fwz = Math.cos(pl.yaw);
+    return everyone.some(r => { if (r === me || r.shown === false) return false; const dx = r.pl.x - pl.x, dz = r.pl.z - pl.z;
+      return Math.abs(dx * fwx + dz * fwz) < 1.25 && Math.abs(dx * fwz - dz * fwx) < 1.5 && Math.abs(r.pl.y - pl.y) < 1.3; });
+  }
+  const touch = onTouch ? makeTouch(document.getElementById('kz'), { press, release, cancel, hit: () => (riderBeside() ? 'slap' : 'kick'), airborne: () => !pl.ground && !pl.grind, playing: () => !menu, wake: () => sfx.start() }) : null;
+  // On touch the rider pushes by themselves, but only with wheels on the road: in the air "up" is a front flip.
+  function autoPush() {
+    touch.show(!menu && !race.over && !away);
+    input.up = upHeld || (started && !race.over && !away && pl.ground && !pl.grind && !input.down && pl.v < PUSH_MAX);
+  }
 
   /* ---------- camera: low and close behind, like a filmer skating after the rider ---------- */
   const cam = { pos: [pl.x, pl.y + 2, pl.z - 5], look: [pl.x, pl.y + 1, pl.z + 2], yaw: pl.yaw, fov: 58, s: {} };
@@ -299,7 +323,7 @@ try {
   // Over the last line. The table says who stands where; the page is told, so it can offer another race.
   function standings() { return everyone.filter(a => a.shown !== false).sort(race.mode === 'tricks' ? (a, b) => (b.tr.score || 0) - (a.tr.score || 0) : (a, b) => b.pl.z - a.pl.z); }
   function endRace() {
-    race.over = true; for (const k in input) input[k] = false;
+    race.over = true; letGo();
     const all = standings(), place = all.indexOf(me) + 1, total = tr.runT;
     setTimeout(() => {
       if (!race.over) return;
@@ -435,8 +459,21 @@ try {
   const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
   const TMPQ = new THREE.Quaternion(), TMPV = new THREE.Vector3(), SUNV = new THREE.Vector3(...LOOK.sun), mN = new THREE.Vector3(), mP = new THREE.Vector3();
   let last = 0, time = 0, fps = 60, hudT = 0, frameN = 0;
+  // Touch devices: when the frame rate stays low, draw fewer pixels, a step at a time. A step that does not help (a phone
+  // held at 30 by its battery saver, say) is undone, and that is the end of it.
+  const RES = [1, 0.85, 0.7, 0.55], ad = { i: 0, n: 0, t: 0, wait: 3, before: 0, done: !onTouch };
+  function adaptRes(sec) {
+    if (ad.done) return;
+    if (!started || menu || away || race.over || frozen > 0 || sec > 0.5) { ad.n = ad.t = 0; ad.wait = Math.max(ad.wait, 2); return; }
+    if (ad.wait > 0) { ad.wait -= sec; return; }
+    ad.n++; ad.t += sec; if (ad.t < 3) return;
+    const rate = ad.n / ad.t; ad.n = ad.t = 0;
+    if (ad.before && rate < ad.before * 1.08) { ad.i--; ad.done = true; return; }
+    ad.before = 0;
+    if (rate < 45) { if (ad.i < RES.length - 1) { ad.i++; ad.before = rate; ad.wait = 1.5; } else ad.done = true; }
+  }
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, Number(q.get('dpr') || 1.5)), w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
+    const dpr = Math.min(window.devicePixelRatio || 1, Number(q.get('dpr') || 1.5)) * RES[ad.i], w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { renderer.setSize(w, h, false); post.resize(w, h); camera.aspect = w / h; }
   }
   // Puts one rider and their board where their state says, and poses them. Used for you, the rivals and the friends alike.
@@ -481,6 +518,7 @@ try {
       if (n !== goT) { goT = n; tr.toast = n > 0 ? String(n) : 'GO!'; tr.toastCls = n > 0 ? 'big' : 'gold'; tr.toastT = 0.9; tr.toastNew = true; sfx.tick(n > 0 ? 0.3 : 1); }
       if (frozen <= 0) { started = true; document.body.classList.add('playing'); setHelp(false); }
     }
+    if (touch) autoPush();
     if (started) game.step(dt, time);
     if (race.over) pl.v *= Math.exp(-dt * 1.1);                                            // over the last line: roll to a stop
     const now = performance.now();
@@ -504,7 +542,7 @@ try {
   }
   function draw(dt) {
     resize();
-    camera.position.fromArray(cam.pos); camera.fov = cam.fov; camera.up.set(0, 1, 0); camera.lookAt(cam.look[0], cam.look[1], cam.look[2]);
+    camera.position.fromArray(cam.pos); camera.fov = onTouch && !menu && camera.aspect < 1 ? 2 * THREE.MathUtils.RAD2DEG * Math.atan(Math.tan(cam.fov / 2 * THREE.MathUtils.DEG2RAD) * (1.5 - 0.5 * camera.aspect)) : cam.fov; camera.up.set(0, 1, 0); camera.lookAt(cam.look[0], cam.look[1], cam.look[2]);
     if (!camo) camera.rotateZ(-pl.steer * 0.05 * Math.min(1, Math.abs(pl.v) / 8));
     if (shake > 0.002) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= Math.exp(-dt * 9); }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
@@ -559,7 +597,7 @@ try {
     }
   }
   function frame(now) {
-    requestAnimationFrame(frame);
+    requestAnimationFrame(frame); adaptRes((now - last) / 1000);
     const raw = Math.min(0.05, (now - last) / 1000 || 0.016); last = now; fps += (1 / Math.max(raw, 1e-3) - fps) * 0.05; frameN++;
     // time: stopped for a few frames on a hit, then slow, easing back to full speed
     const tk = freezeT > 0 ? 0.02 : slowT > 0 ? lerp(1, slowK, clamp(slowT / 0.2, 0, 1)) : 1, dt = raw * TS * tk; if (freezeT > 0) freezeT -= raw; else if (slowT > 0) slowT -= raw;
@@ -598,7 +636,7 @@ try {
   function restart(slot, seconds, o) {
     race.over = false; hudFin.classList.remove('show', 'final'); finShow = 0; setMenu(false);
     if (o && o.rivals !== undefined) setRivals(o.rivals);
-    game.respawn(0, START_LANES[Math.abs(slot | 0) % START_LANES.length]); for (const k in input) input[k] = false;
+    game.respawn(0, START_LANES[Math.abs(slot | 0) % START_LANES.length]); letGo(); if (onTouch) sfx.start();
     others.forEach((a, i) => { if (a.game) a.game.respawn(1.5 + i * 0.8, START_LANES[(i + 1 + peers.size) % START_LANES.length]); });
     for (const k in finished) delete finished[k]; grabsDone.clear();
     if (o) setup(o); else W.configure({ biome: W.CFG.bio0, lock: W.CFG.lock, obstacles: !!W.CFG.obst });                 // same road: stand everything back up
@@ -610,10 +648,10 @@ try {
   // Behind the home screen (on) or playing (off). Going back to the menu parks everyone on the start line.
   function setMenu(on) {
     on = !!on; if (on === menu) return; menu = on; document.body.classList.toggle('menu', on);
-    if (on) { race.over = false; hudFin.classList.remove('show', 'final'); finShow = 0; started = false; frozen = 0; game.respawn(0, START_LANES[parkSlot]); for (const k in input) input[k] = false; others.forEach((a, i) => { if (a.game) a.game.respawn(1.5 + i * 0.8, START_LANES[i + 1]); }); if (rider) rider.reset(); }
+    if (on) { race.over = false; hudFin.classList.remove('show', 'final'); finShow = 0; started = false; frozen = 0; game.respawn(0, START_LANES[parkSlot]); letGo(); others.forEach((a, i) => { if (a.game) a.game.respawn(1.5 + i * 0.8, START_LANES[i + 1]); }); if (rider) rider.reset(); }
     else { cam.pos = [pl.x, pl.y + 2, pl.z - 5]; cam.yaw = pl.yaw; }
   }
-  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
+  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, away: v => { v = !!v; if (v !== away) { away = v; if (onTouch) letGo(); } }, res: () => RES[ad.i], dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
     sim: s => { started = true; for (let i = 0; i < s * 60; i++) simulate(1 / 60); return window.__kz.state(); }, info: () => renderer.info.render };
   requestAnimationFrame(frame);
 } catch (e) { fail(e); }

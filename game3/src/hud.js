@@ -1,6 +1,6 @@
 // The game's own page furniture: canvas, HUD and their styles, added to whatever element the game is mounted in.
 const CSS = `
-  :root { --ink: #1b1446; --sun: #ffd23f; --pink: #ff4f8b; --cyan: #7af7ff; --panel: rgba(20, 15, 58, .78); }
+  :root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); --ink: #1b1446; --sun: #ffd23f; --pink: #ff4f8b; --cyan: #7af7ff; --panel: rgba(20, 15, 58, .78); }
   html, body { margin: 0; height: 100%; background: #0b0a2a; overflow: hidden; font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #fff; }
   #c { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
   #err { display: none; position: fixed; inset: 12px auto auto 12px; max-width: 70ch; background: #c81e3a; color: #fff; padding: 12px 16px; font: 14px/1.4 Consolas, monospace; white-space: pre-wrap; z-index: 9; }
@@ -110,6 +110,77 @@ const CSS = `
   #achlist li.on { color: var(--cyan); } #achlist li.on b { color: #fff; } #achlist li.on::before { content: "★ "; color: var(--sun); }
   #full p { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--cyan); }
   @media (max-width: 1000px) { #full .cols { grid-template-columns: 1fr 1fr; } #full .cols > div:last-child { display: none; } }
+  .fingers { display: none; }
+
+  /* ---------- phones and tablets (body.touch): read-outs along the top, thumbs along the bottom ----------
+     --st / --sr / --sb / --sl: the notch, the rounded corners and the home bar. Nothing here touches the desktop layout. */
+  body.touch .keyed, body.touch #keys, body.touch #mus { display: none; } body.touch .fingers { display: revert; }
+  html:has(body.touch:not(.menu)), body.touch:not(.menu) { overscroll-behavior: none; }
+  body.touch:not(.menu) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  body.touch:not(.menu) #kz, body.touch:not(.menu) #kz * { touch-action: none; }
+  #touch[hidden], body.menu #touch { display: none; }
+  #tzone { position: fixed; left: 0; bottom: 0; width: calc(min(46vw, 250px) + var(--sl)); height: calc(190px + var(--sb)); z-index: 5; }
+  #tbase { position: absolute; left: calc(18px + var(--sl)); bottom: calc(26px + var(--sb)); width: 116px; height: 116px; box-sizing: border-box; border-radius: 50%; border: 4px solid var(--ink); background: rgba(20, 15, 58, .45); opacity: .75; }
+  #tknob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; box-sizing: border-box; border-radius: 50%; border: 4px solid var(--ink); background: var(--cyan); }
+  #touch.steering #tbase { opacity: 1; }
+  #tbtns { position: fixed; right: calc(12px + var(--sr)); bottom: calc(16px + var(--sb)); width: 152px; height: 188px; z-index: 5; pointer-events: none; }
+  .tb { position: absolute; width: 58px; height: 58px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 4px solid var(--ink); background: rgba(61, 51, 145, .82); color: #fff; font-size: 12px; font-weight: 900; font-style: italic; pointer-events: auto; }
+  .tb.on { transform: scale(.92); filter: brightness(1.35); }
+  #tb-jump { right: 0; bottom: 0; width: 84px; height: 84px; font-size: 18px; background: rgba(255, 79, 139, .85); }
+  #tb-boost { right: 92px; bottom: 0; width: 60px; height: 60px; background: rgba(255, 210, 63, .9); color: var(--ink); }
+  #tb-hit { right: 85px; bottom: 67px; } #tb-kf { right: 14px; bottom: 92px; } #tb-grab { right: 77px; bottom: 130px; }
+
+  body.touch #achn { left: calc(12px + var(--sl)); top: calc(8px + var(--st)); font-size: 12px; }
+  body.touch #biome { left: calc(100px + var(--sl)); top: calc(8px + var(--st)); }
+  body.touch #speedbox { left: calc(12px + var(--sl)); right: auto; top: calc(25px + var(--st)); bottom: auto; text-align: left; }
+  body.touch #speed { font-size: 30px; } body.touch #speedbox small { font-size: 11px; margin-left: 4px; }
+  body.touch #speedbar { width: 96px; height: 5px; margin: 1px 0 0 4px; border-width: 2px; }
+  body.touch #flow { left: calc(12px + var(--sl)); top: calc(70px + var(--st)); bottom: auto; }
+  body.touch #flow b { font-size: 11px; margin-bottom: 1px; } body.touch #flowbar { width: 96px; height: 9px; margin-left: 4px; border-width: 2px; }
+  body.touch #score { right: calc(12px + var(--sr)); top: calc(8px + var(--st)); font-size: 24px; line-height: 1.1; } body.touch #score::before { font-size: 10px; }
+  body.touch #stage { font-size: 10px; letter-spacing: .04em; } body.touch #stagebar { width: min(64vw, 260px); height: 5px; margin-top: 3px; border-width: 2px; }
+  body.touch #timer { font-size: 18px; margin-top: 3px; } body.touch #timer small { font-size: 10px; letter-spacing: .06em; }
+  body.touch #board { min-width: 0; padding: 4px 8px 5px; border-width: 2px; font-size: 11px; } body.touch #board h5 { display: none; }
+  body.touch #boardrows > div { padding: 0; gap: 5px; } body.touch #boardrows u { width: 10px; } body.touch #boardrows em { max-width: 70px; } body.touch #boardrows s { font-size: 10px; }
+  body.touch #boardrows > div:nth-child(n+5):not(.me) { display: none; }                      /* the leaders, and you */
+  body.touch #ach { padding: 6px 18px 6px calc(12px + var(--sl)); max-width: 90vw; box-sizing: border-box; } body.touch #ach small { font-size: 9px; } body.touch #ach b { font-size: 17px; } body.touch #ach i { font-size: 11px; }
+  body.touch #toast { font-size: 30px; line-height: 1.1; width: max-content; max-width: 88vw; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+  body.touch #intro { font-size: 28px; line-height: 1.1; } body.touch #intro small { font-size: 11px; }
+  body.touch #combo { font-size: 13px; line-height: 1.2; white-space: normal; width: max-content; max-width: 90vw; } body.touch #combo b { font-size: 26px; }
+  body.touch #jump b { font-size: 11px; } body.touch #jumpbar { width: 150px; height: 9px; border-width: 2px; } body.touch #jumpfill { background-size: 150px 100%; }
+  body.touch #fin { white-space: normal; width: 90vw; } body.touch #fin h2 { font-size: 24px; } body.touch #fin em { font-size: 60px; } body.touch #fin p { font-size: 13px; } body.touch #fin h3 { font-size: 22px; margin-top: 2px; }
+  body.touch #fin.final em { font-size: 54px; } body.touch #fin ol { font-size: 15px; }
+  body.touch #help { padding: 12px 18px; } body.touch #help table { font-size: 15px; }
+  /* one big thing at a time: a card or a banner clears the small read-outs under it */
+  body.touch #kz:has(#fin.show) :is(#combo, #toast, #board, #intro, #jump), body.touch #kz:has(#intro.show) #board, body.touch #kz:has(#fin.final.show) :is(#stage, #flow, #speedbox) { visibility: hidden; }
+
+  @media (orientation: portrait) {
+    body.touch #stage { top: calc(112px + var(--st)); }
+    body.touch #board { left: calc(10px + var(--sl)); top: calc(178px + var(--st)); }
+    body.touch #ach { top: calc(108px + var(--st)); } body.touch #kz:has(#ach.show) #stage { visibility: hidden; }
+    body.touch #intro { top: calc(202px + var(--st)); }
+    body.touch #toast { top: max(46%, calc(320px + var(--st))); }
+    body.touch #jump { right: auto; left: 50%; margin-left: -78px; text-align: center; bottom: calc(210px + var(--sb)); }
+    body.touch #combo { bottom: calc(242px + var(--sb)); }
+    body.touch #fin, body.touch #fin.show { top: calc(172px + var(--st)); transform: translate(-50%, 0); }
+  }
+  @media (orientation: portrait) and (max-height: 700px) {                                    /* a short screen: your place is still in the line at the top */
+    body.touch #board { display: none; } body.touch #toast { top: calc(238px + var(--st)); font-size: 26px; } body.touch #intro { top: calc(194px + var(--st)); }
+    body.touch #kz:has(#toast.show) #intro, body.touch #kz:has(#toast.bad.show) #combo { visibility: hidden; }      /* the long messages are the bad ones, and those end the combo anyway */
+    body.touch #fin.final em { font-size: 42px; } body.touch #fin.final ol { font-size: 13px; }
+  }
+  @media (orientation: landscape) {
+    body.touch #stage { top: calc(6px + var(--st)); }
+    body.touch #board { left: calc(170px + var(--sl)); top: calc(66px + var(--st)); }
+    body.touch #ach { top: calc(66px + var(--st)); } body.touch #kz:has(#ach.show) :is(#board, #flow) { visibility: hidden; }
+    body.touch #intro { top: calc(92px + var(--st)); }
+    body.touch #toast { top: 50%; max-width: calc(100vw - 350px - var(--sl) - var(--sr)); }
+    body.touch #jump { right: auto; left: 50%; margin-left: -78px; text-align: center; bottom: calc(80px + var(--sb)); }
+    body.touch #combo { bottom: calc(10px + var(--sb)); max-width: calc(100vw - 360px - var(--sl) - var(--sr)); }
+    body.touch #fin, body.touch #fin.show { top: calc(64px + var(--st)); transform: translate(-50%, 0); width: calc(100vw - 350px - var(--sl) - var(--sr)); }
+    body.touch #fin.final, body.touch #fin.final.show { top: calc(10px + var(--st)); } body.touch #fin.final ol { columns: 2; column-gap: 44px; }
+  }
+  @media (orientation: landscape) and (max-height: 350px) { body.touch #toast { top: 53%; font-size: 21px; } }
 `;
 const HTML = `<canvas id="c"></canvas>
 <div id="err"></div>
@@ -127,7 +198,7 @@ const HTML = `<canvas id="c"></canvas>
 <div class="hud" id="intro"></div>
 <div class="hud" id="stage"><span id="stagetxt"></span><div id="stagebar"><div id="stagefill"></div><div id="dots"></div></div><div id="timer">0:00.0<small></small></div></div>
 <div class="hud" id="fin"></div>
-<div class="hud" id="flow"><b>FLOW<small>SHIFT = BOOST</small></b><div id="flowbar"><div id="flowfill"></div></div></div>
+<div class="hud" id="flow"><b>FLOW<small class="keyed">SHIFT = BOOST</small></b><div id="flowbar"><div id="flowfill"></div></div></div>
 <div class="hud" id="jump"><b id="jumptxt">JUMP</b><div id="jumpbar"><div id="jumpfill"></div></div></div>
 <div class="hud" id="speedbox"><span id="speed">0</span><small>KM/H</small><div id="speedbar"><div id="speedfill"></div></div></div>
 <div class="hud" id="keys"></div>
@@ -187,13 +258,19 @@ const HTML = `<canvas id="c"></canvas>
   <p>let go of <kbd>Tab</kbd> to get back to it</p>
 </div>
 <div class="hud" id="help">
-  <table>
+  <table class="keyed">
     <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>move</td></tr>
     <tr><td><kbd>Space</kbd></td><td>jump · hold = super jump</td></tr>
     <tr><td><kbd>Q</kbd><kbd>E</kbd></td><td>hit</td></tr>
     <tr><td><kbd>F</kbd></td><td>trick</td></tr>
   </table>
-  <p>press <kbd>W</kbd> to start</p>
+  <p class="keyed">press <kbd>W</kbd> to start</p>
+  <table class="fingers">
+    <tr><td><kbd>Stick</kbd></td><td>steer · pull down to brake</td></tr>
+    <tr><td></td><td>flick in the air to flip</td></tr>
+    <tr><td><kbd>Jump</kbd></td><td>hold = super jump</td></tr>
+  </table>
+  <p class="fingers">touch a control to start</p>
 </div>
 
 `;

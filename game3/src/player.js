@@ -32,6 +32,7 @@ export function createPlayer(q, opt = {}) {
     pitch: 0, pitchT: 0, pitchVis: 0, held: 0, fin: null, finNew: false, shove: 0, shoving: false, varial: false, cork: 0, corkDir: 0, runT: 0, pw: 0,
     stage: { n: Math.max(0, Math.floor((z0 - W.FIN_Z) / W.FIN)) + 1, t: 0, pts: 0, stunts: 0, kinds: new Set() } };
   const auto = !bot && !!q.get('auto');
+  let stuckT = 0, stuckX = pl.x, stuckZ = pl.z;                             // how long pushing has got the rider nowhere, and from where
   // Back to a start line: lane and z given, everything else as new.
   function respawn(z, lane) {
     Object.assign(pl, { x: W.laneX(lane, z), z, yaw: Math.atan(W.roadDX(z)), v: 0, vy: 0, ground: true, grind: null, steer: 0, crouch: 0, charge: 0, tuck: 0, slide: 0, pushPhase: -1, land: 0, flow: 1, airT: 0, bonk: 0, sup: 0, dj: false, kickT: -1, popBuf: 0, safe: 0, shx: 0, shz: 0, grabKind: 0, dashed: false, judo: false, flipBuf: 0, shoveBuf: 0, slapT: -1, spinT: 0, spinA: 0, ev: { reset: true } });
@@ -234,13 +235,15 @@ export function createPlayer(q, opt = {}) {
         const roll = pl.onRoad ? 0.09 : 0.75, drag = (pl.onRoad ? 0.0019 : 0.0034) * (1 - 0.55 * low);
         if (sp > 0.01) a -= Math.sign(pl.v) * (roll + drag * pl.v * pl.v + Math.abs(pl.steer) * 0.012 * pl.v);
         // push strokes: each one is a shove, weaker the faster you already roll
-        const canPush = input.up && !input.down && !low && !dizzy && pl.v < PUSH_MAX;
+        // (the crouch of a landing fades away without ever quite reaching nothing, so a trace of it does not count)
+        const crouched = low > 0.08;
+        const canPush = input.up && !input.down && !crouched && !dizzy && pl.v < PUSH_MAX;
         if (pl.pushPhase < 0 && canPush) { pl.pushPhase = 0; pl.ev.push = true; }
         if (pl.pushPhase >= 0) {
           const ph = pl.pushPhase;
           if (ph > 0.18 && ph < 0.56) a += (pl.onRoad ? 21 : 10) * Math.sin((ph - 0.18) / 0.38 * Math.PI) * Math.max(0, 1.15 - pl.v / PUSH_MAX);
           pl.pushPhase += dt / 0.64; if (pl.pushPhase >= 1) pl.pushPhase = canPush ? pl.pushPhase - 1 : -1;
-          if (low || input.down) pl.pushPhase = -1;
+          if (crouched || input.down) pl.pushPhase = -1;
         }
         if (pl.sliding) a -= Math.sign(pl.v) * (5.5 + 0.25 * sp); else if (input.down && sp > 0.2) a -= Math.sign(pl.v) * 3.5;   // slide, or drag a foot
         if (input.boost && pl.flow > 0.02) { a += 15 * Math.max(0, 1 - pl.v / BOOST_MAX); pl.flow = Math.max(0, pl.flow - dt * 0.20); pl.boosting = true; } else pl.boosting = false;
@@ -469,6 +472,13 @@ export function createPlayer(q, opt = {}) {
     if (pl.y < W.SEA + 0.25 && !pl.grind) {                                    // rode into the sea: back to the road
       pl.ev.splash = [pl.x, pl.z];
       pl.x = W.laneX(-1.3, pl.z); pl.y = W.h(pl.x, pl.z); pl.v = 0; pl.vy = 0; pl.ground = true; pl.yaw = Math.atan(W.roadDX(pl.z)); dropCombo(); toast('SPLASH', 'bad'); pl.ev.reset = true;
+    }
+    // pushing away on the ground but less than 1.5 m further on after 3 seconds: wedged against something, so back to the road
+    if (!(input.up && !input.down && !low && !dizzy && pl.ground) || Math.hypot(pl.x - stuckX, pl.z - stuckZ) >= 1.5) { stuckT = 0; stuckX = pl.x; stuckZ = pl.z; }
+    else if ((stuckT += dt) >= 3) {
+      const lane = [-1.3, 1.3, -4.4, 4.4].find(d => !W.rampAt(W.laneX(d, pl.z), pl.z));
+      pl.x = W.laneX(lane === undefined ? -1.3 : lane, pl.z); pl.y = W.ground(pl.x, pl.z); pl.yaw = Math.atan(W.roadDX(pl.z)); pl.v = pl.vy = pl.steer = pl.shx = pl.shz = 0; pl.pushPhase = -1;
+      stuckT = 0; stuckX = pl.x; stuckZ = pl.z; dropCombo(); toast('BACK ON THE ROAD', 'bad'); pl.ev.reset = true;
     }
     pl.dist += pl.v * dt;
   }

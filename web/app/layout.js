@@ -5,6 +5,9 @@ export const metadata = {
   description: 'Skate the coast road, throw flips, kick spirits, race your friends. Peer-to-peer, no accounts.',
 };
 
+// viewportFit: the page reaches under a phone's notch, and the styles keep everything that matters clear of it.
+export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
+
 // What the page may load and talk to. Scripts and styles only from this site; connections only to this site and to
 // secure WebSocket relays (used to introduce players to each other). Left off in development, where Next.js needs eval.
 const CSP = [
