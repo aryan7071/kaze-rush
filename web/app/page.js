@@ -86,7 +86,7 @@ export default function Page() {
     setOpts({ mode: MODES.some(x => x[0] === o.mode) ? o.mode : 'race', biome: num(o.biome, -1, 7, -1), stages: num(o.stages, 1, 8, 2), obstacles: o.obstacles !== false, rivals: num(o.rivals, 0, 5, 3) });
     (async () => {
       try {
-        if (!window.KazeRush) await loadScript('game/game.js?v=3');
+        if (!window.KazeRush) await loadScript('game/game.js?v=4');
         api.current = window.KazeRush.start({ mount: mount.current, charsUrl: 'game/chars/', menu: true, rivals: 0, name: tidy(me.name || ''), char: myLook.char, board: myLook.board,
           graphics: myGfx, low: g.low === LOW_TEST, onLow: () => save('kz_gfx', { mode: 'auto', low: LOW_TEST }),
           send: (kind, data, to) => { if (net.current) net.current.send(kind, data, to); }, onEnd: r => setResult(r) });
@@ -98,8 +98,11 @@ export default function Page() {
     return () => { if (net.current) net.current.leave(); };
   }, []);
 
-  // A sheet open over the game: the thumb controls let go until it closes.
-  useEffect(() => { if (api.current) api.current.away(screen === 'play' && !!panel); }, [panel, screen]);
+  // A sheet open over the game: the thumb controls let go until it closes. Alone, Settings also pauses the race; in a room it never does.
+  useEffect(() => {
+    if (!api.current) return;
+    api.current.away(screen === 'play' && !!panel); api.current.pause(screen === 'play' && !room && panel === 'settings');
+  }, [panel, screen, room]);
 
   // Esc during play: the settings sheet, with the way out.
   useEffect(() => {

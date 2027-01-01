@@ -3,7 +3,7 @@
 // Music too: a small synthesised band whose tempo and line-up follow your speed (see the music section below).
 // A browser only lets sound start after a key press, so everything is built in start().
 export function makeAudio() {
-  let ctx = null, out, meter, white, brown, V = null, last = 0, seam = 3, birdT = 1.5, bugT = 0, gullT = 8, owlT = 5;
+  let ctx = null, held = false, out, meter, white, brown, V = null, last = 0, seam = 3, birdT = 1.5, bugT = 0, gullT = 8, owlT = 5;
   // Two volume knobs, 0..1 each: music, and everything else. Kept here so they can be set before sound has started.
   const vol = { music: 0.3, sfx: 0.2 }, SFX_GAIN = 1.9, MUS_GAIN = 2.3;
   function applyVol() { if (!ctx) return; out.gain.setTargetAtTime(SFX_GAIN * vol.sfx, ctx.currentTime, 0.05); mus.gain.setTargetAtTime(MUS_GAIN * vol.music, ctx.currentTime, 0.05); }
@@ -71,7 +71,7 @@ export function makeAudio() {
     return { g, f };
   }
   function start() {
-    if (document.hidden) return;                                               // a race can start while the tab is hidden: stay quiet until it is back
+    if (document.hidden || held) return;                                               // a race can start while the tab is hidden: stay quiet until it is back
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     // out: every sound effect. mus: the music. Both meet at a limiter so that loud moments squash instead of crackling.
@@ -111,7 +111,9 @@ export function makeAudio() {
   return {
     start,
     // tab hidden: everything stops where it is, and carries on from there when the tab is back
-    pause(on) { if (!ctx) return; if (on) ctx.suspend(); else ctx.resume(); },
+    pause(on) { if (!ctx) return; if (on || held) ctx.suspend(); else ctx.resume(); },
+    // the game is paused: silent until it is let go, whatever is clicked and even if the tab is hidden and comes back
+    hold(on) { held = !!on; this.pause(document.hidden); },
     // every frame: s = { menu, speed, rolling, grind, slide, wet, offroad }. Acts about 30 times a second, however fast the game draws.
     update(s) {
       if (!ctx) return;

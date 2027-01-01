@@ -138,9 +138,9 @@ try {
   window.addEventListener('keyup', e => { if (!menu && e.code === 'Tab') { e.preventDefault(); setFull(false); } });
   let started = !!q.get('auto');
   // The keyboard and the thumb controls both come through here.
-  let upHeld = false, away = false;                                                         // up as the player holds it (on touch, pushing is added to it); away: a menu is open over the game
+  let upHeld = false, away = false, paused = false;                                                         // up as the player holds it (on touch, pushing is added to it); away: a menu is open over the game
   function press(k) {
-    sfx.start(); if (race.over) return;
+    sfx.start(); if (race.over || paused) return;
     const was = onTouch && k === 'up' ? upHeld : input[k]; if (k === 'up') upHeld = true;
     if (frozen > 0) { input[k] = true; return; }                                           // held through the countdown: it counts from GO
     if (!started) setHelp(false); started = true; document.body.classList.add('playing');
@@ -151,6 +151,8 @@ try {
   function release(k) { if (k === 'jump' && input.jump) input.jumpRel = true; cancel(k); }
   function cancel(k) { input[k] = false; if (k === 'up') upHeld = false; }                  // let go, without a held jump going off
   function letGo() { for (const k in input) input[k] = false; upHeld = false; if (touch) touch.cancel(); }
+  // Settings open in a solo race: time and sound stand still, and every key and finger is let go.
+  function setPaused(v) { v = !!v; if (v === paused) return; paused = v; letGo(); if (v && touch) touch.show(false); sfx.hold(v); }
   if (started) { document.body.classList.add('playing'); setHelp(false); }
   window.addEventListener('keydown', e => {
     const k = KEYS[e.code]; if (!k || menu) return;                                       // behind the home screen the keys belong to the page
@@ -336,7 +338,7 @@ try {
       if (!race.over) return;
       hudFin.textContent = ''; const h2 = document.createElement('h2'), em = document.createElement('em'), list = document.createElement('ol');
       h2.textContent = race.mode === 'tricks' ? 'TRICK BATTLE OVER' : 'RACE OVER'; em.textContent = all.length > 1 ? ORD[place - 1] : 'DONE';
-      for (const a of standings()) { const li = document.createElement('li'), b = document.createElement('b'); li.textContent = a.name + '  '; b.textContent = Math.round(a.tr.score || 0).toLocaleString('en-US'); li.appendChild(b); if (a === me) li.className = 'me'; list.appendChild(li); }
+      for (const a of all) { const li = document.createElement('li'), b = document.createElement('b'); li.textContent = a.name + '  '; b.textContent = Math.round(a.tr.score || 0).toLocaleString('en-US'); li.appendChild(b); if (a === me) li.className = 'me'; list.appendChild(li); }
       const p = document.createElement('p'); p.textContent = 'time ' + clock(total) + '   ·   score ' + tr.score.toLocaleString('en-US');
       hudFin.append(h2, em, list, p); hudFin.classList.add('show', 'final'); finShow = 1e9;
       if (opts.onEnd) opts.onEnd({ place, of: all.length, score: tr.score, time: Math.round(total * 10) / 10, mode: race.mode });
@@ -588,7 +590,7 @@ try {
     resize();
     camera.position.fromArray(cam.pos); camera.fov = onTouch && !menu && camera.aspect < 1 ? 2 * THREE.MathUtils.RAD2DEG * Math.atan(Math.tan(cam.fov / 2 * THREE.MathUtils.DEG2RAD) * (1.5 - 0.5 * camera.aspect)) : cam.fov; camera.up.set(0, 1, 0); camera.lookAt(cam.look[0], cam.look[1], cam.look[2]);
     if (!camo) camera.rotateZ(-pl.steer * 0.05 * Math.min(1, Math.abs(pl.v) / 8));
-    if (shake > 0.002) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= Math.exp(-dt * 9); }
+    if (shake > 0.002 && !paused) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= Math.exp(-dt * 9); }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     lights.follow(pl.x + Math.sin(pl.yaw) * 14, pl.y, pl.z + Math.cos(pl.yaw) * 14);
     const ga = veg.grass.userData.ahead(); U.grassC.value.set(cam.pos[0] + Math.sin(cam.yaw) * ga, cam.pos[2] + Math.cos(cam.yaw) * ga); U.pl.value.set(pl.x, pl.y, pl.z);
@@ -644,6 +646,7 @@ try {
   function frame(now) {
     requestAnimationFrame(frame); const real = last ? Math.max(0, now - last) / 1000 || 0.016 : 0.05; last = now; adaptRes(real);
     frameT += (Math.min(real, 1) - frameT) * 0.05; fps = 1 / Math.max(frameT, 1e-3); frameN++;
+    if (paused) { try { draw(0); } catch (e) { fail(e); } return; }                        // still drawn, so a new size or graphics setting shows; last keeps moving, so no time is made up afterwards
     // Keep up with the clock: a slow frame is played as several short steps, then drawn once. After a long stall (a hidden tab) only 0.25 s is made up.
     const all = Math.min(0.25, real), n = Math.max(1, Math.ceil(all / 0.05 - 1e-3)); let sum = 0;
     try { for (let i = 0; i < n; i++) sum += advance(all / n); report(); draw(sum); } catch (e) { fail(e); }
@@ -702,7 +705,7 @@ try {
     if (on) { race.over = false; hudFin.classList.remove('show', 'final'); finShow = 0; started = false; frozen = 0; game.respawn(0, START_LANES[parkSlot]); letGo(); others.forEach((a, i) => { if (a.game) a.game.respawn(1.5 + i * 0.8, START_LANES[i + 1]); }); if (rider) rider.reset(); }
     else { cam.pos = [pl.x, pl.y + 2, pl.z - 5]; cam.yaw = pl.yaw; }
   }
-  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, away: v => { v = !!v; if (v !== away) { away = v; if (onTouch) letGo(); } }, res: () => RES[ad.i], tier: () => ad.log.slice(), steps: STEPS, graphics: setGraphics, gfx: () => ({ ...gfx, name: gfxName() }), dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
+  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, away: v => { v = !!v; if (v !== away) { away = v; if (onTouch) letGo(); } }, pause: setPaused, res: () => RES[ad.i], tier: () => ad.log.slice(), steps: STEPS, graphics: setGraphics, gfx: () => ({ ...gfx, name: gfxName() }), dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
     sim: s => { started = true; for (let i = 0; i < s * 60; i++) simulate(1 / 60); return window.__kz.state(); }, info: () => renderer.info.render };
   setGraphics(opts.graphics, opts.low);
   requestAnimationFrame(frame);
