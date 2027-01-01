@@ -1,7 +1,7 @@
 'use client';
 // The front door. The game engine (public/game, built from ../game3) starts at once and runs behind the home screen,
 // so the rider you pick is the real one, standing on the real road. From here: skate alone, open a room, or join one.
-// What this page keeps, it keeps in this browser only (localStorage): your name, your rider and deck, your volumes.
+// What this page keeps, it keeps in this browser only (localStorage): your name, your rider and deck, your volumes, your graphics setting.
 import { useEffect, useRef, useState } from 'react';
 import { newRoomCode, cleanCode, validCode, showCode, connect } from '../lib/net';
 
@@ -18,6 +18,10 @@ const CHARS = [['shibu', 'Shibu'], ['shino', 'Shino'], ['fumi', 'Fumi'], ['vivi'
 const BOARDS = [['Sunset', '#fa4d80', '#ffbd2e'], ['Ocean', '#1abff2', '#1f38b3'], ['Mint', '#8cf2c7', '#f5faeb'], ['Blaze', '#f2241a', '#ff8c0d'], ['Midnight', '#6b33d9', '#0f0d29'], ['Blossom', '#fff5f7', '#ff94c2'], ['Volt', '#b8fa1f', '#faeb1a'], ['Gold', '#facc40', '#996b14']];
 const BIOMES = ['World tour', 'Green Meadow', 'Storm Coast', 'Sakura Avenue', 'Snow Pass', 'Cedar Mist', 'Thunder Night', 'Autumn Road', 'Sunset Run'];
 const MODES = [['race', 'Race', 'First over the last finish line wins.'], ['tricks', 'Trick battle', 'Most points when you cross the last line wins.'], ['free', 'Free skate', 'No finish, no clock. Just skate.']];
+const GRAPHICS = [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']];
+// When Auto finds a phone too slow and goes to Low, that is remembered with this number. Raise it after making the game
+// faster: a Low remembered under any other number is forgotten, and those phones are tested again.
+const LOW_TEST = 1;
 const DEFAULTS = { mode: 'race', biome: -1, stages: 2, obstacles: true, rivals: 3 };
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
@@ -58,6 +62,7 @@ export default function Page() {
   const [name, setName] = useState('');
   const [look, setLook] = useState({ char: 0, board: 0 });
   const [vol, setVol] = useState({ music: 30, sfx: 20 });
+  const [gfx, setGfx] = useState('auto');
   const [opts, setOpts] = useState(DEFAULTS);
   const [joinCode, setJoinCode] = useState('');
   const [invited, setInvited] = useState(false);
@@ -74,14 +79,16 @@ export default function Page() {
     // An invite link carries the room code after the #, which browsers never send to a server.
     const m = /room=([A-Za-z0-9-]+)/.exec(window.location.hash), code = m ? cleanCode(m[1]) : '';
     if (validCode(code)) { setJoinCode(code); setInvited(true); }
-    const me = load('kz_me', { name: '', char: 0, board: 0 }), v = load('kz_vol2', { music: 30, sfx: 20 }), o = load('kz_race', DEFAULTS);
+    const me = load('kz_me', { name: '', char: 0, board: 0 }), v = load('kz_vol2', { music: 30, sfx: 20 }), o = load('kz_race', DEFAULTS), g = load('kz_gfx', { mode: 'auto', low: 0 });
     const myLook = { char: num(me.char, 0, CHARS.length - 1, 0), board: num(me.board, 0, BOARDS.length - 1, 0) }, myVol = { music: num(v.music, 0, 100, 80), sfx: num(v.sfx, 0, 100, 80) };
+    const myGfx = GRAPHICS.some(x => x[0] === g.mode) ? g.mode : 'auto'; setGfx(myGfx);
     setName(typeof me.name === 'string' ? me.name.slice(0, 14) : ''); setLook(myLook); setVol(myVol);
     setOpts({ mode: MODES.some(x => x[0] === o.mode) ? o.mode : 'race', biome: num(o.biome, -1, 7, -1), stages: num(o.stages, 1, 8, 2), obstacles: o.obstacles !== false, rivals: num(o.rivals, 0, 5, 3) });
     (async () => {
       try {
-        if (!window.KazeRush) await loadScript('game/game.js?v=2');
+        if (!window.KazeRush) await loadScript('game/game.js?v=3');
         api.current = window.KazeRush.start({ mount: mount.current, charsUrl: 'game/chars/', menu: true, rivals: 0, name: tidy(me.name || ''), char: myLook.char, board: myLook.board,
+          graphics: myGfx, low: g.low === LOW_TEST, onLow: () => save('kz_gfx', { mode: 'auto', low: LOW_TEST }),
           send: (kind, data, to) => { if (net.current) net.current.send(kind, data, to); }, onEnd: r => setResult(r) });
         if (!api.current) throw new Error('the game could not start on this device');
         api.current.volume({ music: myVol.music / 100, sfx: myVol.sfx / 100 });
@@ -103,6 +110,7 @@ export default function Page() {
   const rename = v => { setName(v); save('kz_me', { name: v, ...look }); if (api.current) api.current.setName(tidy(v)); };
   const wear = l => { setLook(l); save('kz_me', { name, ...l }); if (api.current) api.current.setLook(l.char, l.board); if (net.current) net.current.setLook(l.char, l.board); };
   const loud = v => { setVol(v); save('kz_vol2', v); if (api.current) api.current.volume({ music: v.music / 100, sfx: v.sfx / 100 }); };
+  const draw = mode => { setGfx(mode); save('kz_gfx', { mode, low: 0 }); if (api.current) api.current.graphics(mode); };      // choosing Auto, even again, tests the phone again
   const choose = o => { setOpts(o); save('kz_race', o); if (net.current) net.current.setOptions(o); };
 
   function startSolo() { setResult(null); setPanel(null); api.current.restart(0, 3, { ...opts, rivals: opts.mode === 'free' ? 0 : opts.rivals }); setScreen('play'); }
@@ -230,6 +238,11 @@ export default function Page() {
               <input type="range" min="0" max="100" value={vol.music} onChange={e => loud({ ...vol, music: Number(e.target.value) })} />
               <h3>Sound effects <b>{vol.sfx}</b></h3>
               <input type="range" min="0" max="100" value={vol.sfx} onChange={e => loud({ ...vol, sfx: Number(e.target.value) })} />
+              <div className="fingers"><div className="opts">
+                <h3>Graphics</h3>
+                <Segment value={gfx} onChange={draw} options={GRAPHICS} />
+                <p className="hint">{gfx === 'auto' ? 'Picks what this phone can keep up with. Tap Auto to test again.' : gfx === 'high' ? 'Everything on. Best on a fast phone.' : 'Simpler picture, much less work for the phone.'}</p>
+              </div></div>
               <h3 className="keyed">Keys</h3>
               <p className="keys keyed"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Space</kbd> jump, hold for a super jump &nbsp; <kbd>Q</kbd><kbd>E</kbd> hit &nbsp; <kbd>F</kbd> trick &nbsp; <kbd>Shift</kbd> boost &nbsp; <kbd>Tab</kbd> all tricks</p>
               <h3 className="fingers">Controls</h3>

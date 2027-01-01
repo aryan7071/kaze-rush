@@ -62,7 +62,7 @@ void main(){
 const SAFE = 'vec4 safe(vec4 c){return all(greaterThan(c.rgb,vec3(-1.)))&&all(lessThan(c.rgb,vec3(65000.)))?c:vec4(0.);}\n';
 // lite: a touch device: fewer samples in the picture, the speed blur and the sun shafts, and a smaller mirror.
 export function makePost(renderer, lite) {
-  let mirrorK = lite ? 0.36 : 0.5; const FS = lite ? FINAL.replace('i<6;', 'i<4;').replace('*.022)', '*.0367)').replace('col/=6.', 'col/=4.').replace('i<12;', 'i<6;').replace('+n)/12.', '+n)/6.').replace('occ/12.', 'occ/6.')
+  let low = false, mirrorK = lite ? 0.36 : 0.5; const FS = lite ? FINAL.replace('i<6;', 'i<4;').replace('*.022)', '*.0367)').replace('col/=6.', 'col/=4.').replace('i<12;', 'i<6;').replace('+n)/12.', '+n)/6.').replace('occ/12.', 'occ/6.')
     .replace('texture2D(tScene,vUv-dc*rb*float(i)*.0367)', 'safe(texture2D(tScene,vUv-dc*rb*float(i)*.0367))').replace('void main(){', SAFE + 'void main(){') : FINAL;
   const quadGeo = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene(), quad = new THREE.Mesh(quadGeo, null);
   quad.frustumCulled = false; sc.add(quad);
@@ -74,6 +74,10 @@ export function makePost(renderer, lite) {
     uRes: { value: new THREE.Vector2() }, uCenter: { value: new THREE.Vector2(0.5, 0.45) }, uSunPos: { value: new THREE.Vector2() },
     uNear: { value: 0.2 }, uFar: { value: 1500 }, uFocus: { value: 4 }, uBlur: { value: 0 }, uSunVis: { value: 0 }, uTime: { value: 0 }, uDof: { value: 0.8 }, uFlash: { value: 0 },
     uWxFog: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uWxTint: { value: new THREE.Vector3(1, 1, 1) }, uWxDen: { value: 0 }, uWxSky: { value: 0 }, uWxSat: { value: 1 }, uRain: { value: 0 } } });
+  // The Low graphics setting (touch devices only): the same picture without the speed blur, the far blur, the glow and the sun shafts.
+  const finLow = lite ? new THREE.ShaderMaterial({ vertexShader: VS, depthTest: false, depthWrite: false, uniforms: fin.uniforms, fragmentShader: FINAL
+    .replace(/float rb=[\s\S]*?col\/=6\.;/, 'vec3 col=safe(texture2D(tScene,vUv)).rgb;').replace(/float coc=[\s\S]*?\*\.85\);/, '')
+    .replace('col+=texture2D(tBloom,vUv).rgb*.5;', '').replace(/if\(uSunVis>0\.\)\{[\s\S]*?\*\.55;\}/, '').replace('void main(){', SAFE + 'void main(){') }) : null;
   const rtOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
   const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: lite ? 2 : 4, depthBuffer: true });
   sceneRT.depthTexture = new THREE.DepthTexture(4, 4); sceneRT.depthTexture.type = THREE.UnsignedIntType;
@@ -123,8 +127,17 @@ export function makePost(renderer, lite) {
     U.wet.value = 1; U.refl.value = reflRT.texture;
     for (const o of hide) o.visible = true;
   }
+  // Low on or off, while playing. What the other setting drew into is given back to the phone; three.js makes it again when it is next used.
+  function setLow(on, U) {
+    low = on; sceneRT.samples = on ? 0 : 2; for (const t of [sceneRT, reflRT, half, quarter, ...bloom]) t.dispose();
+    U.refl.value = blank; U.wet.value = on ? 2 : 1;                                   // 2: the wet road shows a plain sky colour (world.js)
+  }
   function render(scene, camera) {
     renderer.setRenderTarget(sceneRT); renderer.render(scene, camera);
+    if (low) {
+      const u = fin.uniforms; u.tScene.value = sceneRT.texture; u.tDepth.value = sceneRT.depthTexture; u.uNear.value = camera.near; u.uFar.value = camera.far;
+      quad.material = finLow; renderer.setRenderTarget(null); renderer.render(sc, cam); return;
+    }
     pass(down, sceneRT, half); pass(down, half, quarter); pass(down, half, bloom[0], 1.0);
     for (let i = 1; i < bloom.length; i++) pass(down, bloom[i - 1], bloom[i]);
     for (let i = bloom.length - 1; i > 0; i--) pass(up, bloom[i], bloom[i - 1], 0, true);
@@ -132,5 +145,5 @@ export function makePost(renderer, lite) {
     u.uNear.value = camera.near; u.uFar.value = camera.far;
     quad.material = fin; renderer.setRenderTarget(null); renderer.render(sc, cam);
   }
-  return { resize, mirror, mirrorScale, render, reflRT, reflM, uniforms: fin.uniforms, size: () => [W, H] };
+  return { resize, mirror, mirrorScale, setLow, render, reflRT, reflM, uniforms: fin.uniforms, size: () => [W, H] };
 }

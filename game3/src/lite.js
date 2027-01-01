@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 
 export const MAIN = 1, MIRROR = 2, SHADOW = 3;
-const ALL = 1e9;
+const ALL = 1e9, PLAIN = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 
 // The same surface with fewer triangles: corners closer together than `cell` metres become one. Shares the original's
 // attributes, so it bends with the same skeleton. Corners with different texture coordinates are kept apart, and so are corners that
@@ -51,7 +51,8 @@ function pool(scene, parts, cap, layer) {
 
 export function makeLite({ scene, camera, sun }) {
   camera.layers.enable(MAIN); sun.shadow.camera.layers.set(SHADOW);
-  const q = { tree: 1, shadow: ALL, mirror: 1 };                                             // what adaptRes may turn down: see tier()
+  // What adaptRes and the Low graphics setting may turn down. reach: no plants beyond this many metres. cast: off means only riders throw a shadow.
+  const q = { tree: 1, shadow: ALL, mirror: 1, reach: ALL, cast: true };
   const kinds = [], view = new THREE.Frustum(), vp = new THREE.Matrix4(), sph = new THREE.Sphere(), pt = new THREE.Vector3(), flip = new THREE.Box3(), cv = new THREE.Vector3();
   let sunBox = null, N = null, P = null, cx = 0, cz = 0, rx = 0, rz = 0;
   const mirrored = c => pt.copy(c).addScaledVector(N, -2 * ((c.x - P.x) * N.x + (c.y - P.y) * N.y + (c.z - P.z) * N.z));
@@ -76,14 +77,14 @@ export function makeLite({ scene, camera, sun }) {
     for (const l of list) { const to = l.upTo * k; if (d < to && d >= from) l.pool.add(mat, o, col, c); from = to - l.band; }
   }
   function deal(k) {
-    const { n, mat, col } = k.src(), kt = k.plants ? q.tree : 1;
-    for (const list of [k.main, k.mirror]) { let inA = -2, inB = -1; for (const l of list) { l.pool.start(); const m = list === k.mirror ? q.mirror : kt, to = l.upTo * m; for (const u of l.lods) u.set(inA, inB, to - l.band, to); inA = to - l.band; inB = to; } }
+    const { n, mat, col } = k.src(), kt = k.plants ? q.tree : 1, end = k.plants ? q.reach : ALL;
+    for (const list of [k.main, k.mirror]) { let inA = -2, inB = -1; for (const l of list) { l.pool.start(); const m = list === k.mirror ? q.mirror : kt, to = Math.min(l.upTo * m, end), out = to < ALL / 2 ? Math.max(l.band, to === end ? 20 : 0) : 0; for (const u of l.lods) u.set(inA, inB, to - out, to); inA = to - l.band; inB = to; } }
     k.shadow.start();
     for (let i = 0; i < n; i++) {
       const o = i * 16, s = Math.hypot(mat[o], mat[o + 1], mat[o + 2]), x = mat[o + 12], y = mat[o + 13] + k.mid * mat[o + 5], z = mat[o + 14], r = k.r * s, d = Math.hypot(x - cx, z - cz);
-      if (seen(x, y, z, r)) level(k.main, d, mat, o, col, i * 3, kt);
+      if (d < end && seen(x, y, z, r)) level(k.main, d, mat, o, col, i * 3, kt);
       if (d < k.mirror[k.mirror.length - 1].upTo * q.mirror && reflected(x, y, z, r)) level(k.mirror, d, mat, o, col, i * 3, q.mirror);
-      if ((!k.plants || Math.hypot(x - rx, z - rz) < q.shadow) && shades(x, y, z, r)) k.shadow.add(mat, o, null, 0);
+      if (q.cast && (!k.plants || Math.hypot(x - rx, z - rz) < q.shadow) && shades(x, y, z, r)) k.shadow.add(mat, o, null, 0);
     }
     for (const l of k.main) l.pool.end(); for (const l of k.mirror) l.pool.end(); k.shadow.end();
   }
@@ -96,9 +97,23 @@ export function makeLite({ scene, camera, sun }) {
     const inMirror = b => { flip.makeEmpty(); for (let i = 0; i < 8; i++) flip.expandByPoint(mirrored(cv.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z))); return view.intersectsBox(flip); };
     const t = box(c.terrain), v = view.intersectsBox(t), far = ahead > 150;
     put(c.terrain, v && !far, false, false); put(c.terrainFar, v && far, inMirror(t), false);
-    for (const m of [c.props, c.scen, c.glow]) { const b = box(m); if (b.isEmpty()) { put(m, 0, 0, 0); continue; } put(m, view.intersectsBox(b), ahead < 160 * q.mirror && inMirror(b), m.castShadow && sunBox.intersectsBox(b)); }
+    for (const m of [c.props, c.scen, c.glow]) { const b = box(m); if (b.isEmpty()) { put(m, 0, 0, 0); continue; } put(m, view.intersectsBox(b), ahead < 160 * q.mirror && inMirror(b), q.cast && m.castShadow && sunBox.intersectsBox(b)); }
   }
   /* ---------- the riders ---------- */
+  // Low graphics: an avatar is some 65 meshes on one skeleton. For its shadow they become a single mesh, so a single draw.
+  // null when the meshes do not share a skeleton: then each goes on throwing its own shadow.
+  function onePiece(ms) {
+    ms = ms.filter(m => m.isSkinnedMesh && m.visible); if (!ms.length || ms.some(m => m.skeleton !== ms[0].skeleton || !m.bindMatrix.equals(ms[0].bindMatrix))) return null;
+    const pos = [], si = [], sw = [], idx = [];
+    for (const m of ms) {
+      const g = m.geometry, p = g.attributes.position, b = g.attributes.skinIndex, w = g.attributes.skinWeight, ix = g.index, at = new Map(), seen = new Set();
+      const v = i => { if (!at.has(i)) { at.set(i, pos.length / 3); pos.push(p.getX(i), p.getY(i), p.getZ(i)); si.push(b.getX(i), b.getY(i), b.getZ(i), b.getW(i)); sw.push(w.getX(i), w.getY(i), w.getZ(i), w.getW(i)); } return at.get(i); };
+      for (let i = 0; i < ix.count; i += 3) { const x = ix.getX(i), y = ix.getX(i + 1), z = ix.getX(i + 2), key = x + ',' + y + ',' + z; if (!seen.has(key)) { seen.add(key); idx.push(v(x), v(y), v(z)); } }   // an outline repeats the triangles of what it outlines
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setIndex(idx);
+    const s = new THREE.SkinnedMesh(g, PLAIN), m = ms[0]; s.position.copy(m.position); s.quaternion.copy(m.quaternion); s.scale.copy(m.scale); s.frustumCulled = false; s.castShadow = true;
+    s.bindMode = m.bindMode; s.bind(m.skeleton, m.bindMatrix); m.parent.add(s); s.updateMatrixWorld(true); return s;
+  }
   function rider(a, mine) {
     if (!a.board || !a.board.group.visible) return;
     const p = a.pl, y = p.y + 0.9, d = Math.hypot(p.x - cx, p.z - cz), main = mine || seen(p.x, y, p.z, 1.9), mir = mine || (d < 45 * q.mirror && reflected(p.x, y, p.z, 1.9)), sh = mine || shades(p.x, y, p.z, 1.9);
@@ -113,8 +128,10 @@ export function makeLite({ scene, camera, sun }) {
         m.parent.add(t); t.updateMatrixWorld(true); a.rider.pairs.push([m, t]);
       }
     }
+    if (!q.cast && a.rider.plain === undefined) a.rider.plain = onePiece(a.rider.pairs.map(p => p[1]));
+    const plain = q.cast ? null : a.rider.plain; if (a.rider.plain) put(a.rider.plain, false, false, sh && !!plain);
     a.far = d > (a.far ? 13 : 15) && !mine;
-    for (const [m, t] of a.rider.pairs) { put(m, main && !a.far, false, false); put(t, main && a.far, mir, sh); }
+    for (const [m, t] of a.rider.pairs) { put(m, main && !a.far, false, false); put(t, main && a.far, mir, sh && !(plain && t.isSkinnedMesh)); }
   }
 
   // Called once a frame, when the camera and the sun are in place. n, p: the mirror's plane. pl: the rider.

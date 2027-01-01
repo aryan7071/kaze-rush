@@ -138,7 +138,15 @@ if(wet>0.&&uWet>.5){                                                            
   outgoingLight=mix(outgoingLight,pudCol,pud);
 }
 `;
-export function groundMaterial(U) {
+// Touch devices, Low graphics (uWet 2): no mirror. The wet road and the puddles show one sky colour, clouded over by the stage's weather.
+const GROUND_SKY = /* glsl */`
+if(wet>0.&&uWet>1.5){
+  float fr=pow(1.-max(normalize(cameraPosition-vWp).y,0.),3.);vec3 sky=S(vec3(.50,.66,.82));
+  outgoingLight=mix(outgoingLight,mix(sky,uWx.rgb*1.5,uWx.a*.85),wet*(1.-pud)*fr*.38);
+  vec3 pudCol=mix(outgoingLight*.5,mix(sky,uWx.rgb*1.7,uWx.a*.85),.22+.60*fr);                     // less of it near your feet, or a puddle looks like a pool
+  outgoingLight=mix(outgoingLight,mix(pudCol,vec3(1.4),clamp(foam,0.,1.)*.75),pud);
+}else `;
+export function groundMaterial(U, lite) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { uBio: UBIO, uTime: U.time, tRefl: U.refl, uReflM: U.reflM, uWet: U.wet, uWx: U.wx, uRip: U.rip, uRipD: U.ripD });
@@ -149,7 +157,7 @@ export function groundMaterial(U) {
       .replace('#include <color_fragment>', GROUND_COLOR)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=gRough;')
       .replace('#include <normal_fragment_maps>', GROUND_NORMAL)
-      .replace('#include <opaque_fragment>', GROUND_REFLECT + '#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', (lite ? GROUND_SKY + GROUND_REFLECT.trimStart() : GROUND_REFLECT) + '#include <opaque_fragment>');
   };
   return m;
 }
@@ -273,7 +281,7 @@ export const VEG = ['treeA', 'treeB', 'treeC', 'pine', 'bush', 'rock'];
 export const chunks = new Map();
 let scene, groundMat, propMat, glowMat, lite = false;
 export function init(sc, U, onLite) {
-  scene = sc; lite = !!onLite; groundMat = groundMaterial(U);
+  scene = sc; lite = !!onLite; groundMat = groundMaterial(U, lite);
   propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
   glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 }

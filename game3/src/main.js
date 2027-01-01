@@ -467,28 +467,53 @@ try {
   // and the mirror. A step that does not help is undone, and the next kind is tried. A steady 30 is left alone: that is a
   // phone held there by its battery saver, and giving up more would gain nothing.
   const RES = [1, 0.85, 0.7, 0.55], ad = { i: 0, n: 0, t: 0, even: 0, wait: 3, before: 0, k: 0, undo: null, log: [], done: !onTouch };
+  // The Graphics setting, touch devices only. high: everything, and adaptRes off. low: see setGraphics. auto: adaptRes, and Low when that is not enough.
+  const gfx = { mode: 'auto', low: false }, fast = { on: false, wait: 1, n: 0, t: 0, long: 0 };
   const px = { kind: 'pixels', gain: 1.08, go() { ad.i++; }, undo() { ad.i--; } };
   const STEPS = [px, px, px,
     { kind: 'trees', gain: 1.03, go() { lite.q.tree = 0.6; }, undo() { lite.q.tree = 1; } },
     { kind: 'grass', gain: 1.03, go() { veg.grass.userData.size(Math.round(veg.grass.userData.full * 0.7)); }, undo() { veg.grass.userData.size(veg.grass.userData.full); } },
     { kind: 'shadows', gain: 1.03, go() { lite.q.shadow = 24; }, undo() { lite.q.shadow = 1e9; } },
     { kind: 'mirror', gain: 1.03, go() { lite.q.mirror = 0.5; post.mirrorScale(0.25); }, undo() { lite.q.mirror = 1; post.mirrorScale(0.36); } }];
+  const reduced = () => ad.log.reduce((n, s) => n + (s[0] === '+' ? 1 : -1), 0) > 0;
+  const gfxName = () => (gfx.mode === 'auto' ? 'Auto (' + (gfx.low ? 'Low' : reduced() ? 'Reduced' : 'High') + ')' : gfx.low ? 'Low' : 'High');
+  // Works while playing. wasLow: Auto already found out, on an earlier visit, that this phone needs Low.
+  function setGraphics(mode, wasLow) {
+    if (!onTouch) return;
+    gfx.mode = mode === 'high' || mode === 'low' ? mode : 'auto'; const low = gfx.low = gfx.mode === 'low' || (gfx.mode === 'auto' && !!wasLow), g = veg.grass.userData;
+    Object.assign(ad, { i: 0, n: 0, t: 0, even: 0, wait: 3, before: 0, k: 0, undo: null, log: [], last: false, done: low || gfx.mode !== 'auto' });
+    Object.assign(lite.q, low ? { tree: 0.35, shadow: 1e9, mirror: 0, reach: 140, cast: false } : { tree: 1, shadow: 1e9, mirror: 1, reach: 1e9, cast: true });
+    g.size(low ? Math.min(g.full, 20) : g.full); post.mirrorScale(0.36); post.setLow(low, U); armFast();
+  }
+  function autoLow() { setGraphics('auto', true); if (opts.onLow) opts.onLow(); }
+  // A weak phone should not have to wait for adaptRes: the first second of play is ignored, the next three are averaged, and
+  // below 18 frames a second means Low at once. The single longest frame is left out, so that one stutter cannot decide it.
+  function armFast() { Object.assign(fast, { on: gfx.mode === 'auto' && !gfx.low, wait: 1, n: 0, t: 0, long: 0 }); }
+  function fastCheck(sec) {
+    if (!fast.on) return;
+    if (!started || menu || away || race.over || frozen > 0 || sec > 2) { armFast(); return; }
+    if (fast.wait > 0) { fast.wait -= sec; return; }
+    fast.n++; fast.t += sec; fast.long = Math.max(fast.long, sec); if (fast.t < 3) return;
+    fast.on = false; if ((fast.n - 1) / (fast.t - fast.long) < 18) autoLow();
+  }
   function adaptRes(sec) {
+    fastCheck(sec);
     if (ad.done) return;
     if (!started || menu || away || race.over || frozen > 0 || sec > 0.5) { ad.n = ad.t = ad.even = 0; ad.wait = Math.max(ad.wait, 2); return; }
     if (ad.wait > 0) { ad.wait -= sec; return; }
     ad.n++; ad.t += sec; if (sec > 0.029 && sec < 0.038) ad.even++; if (ad.t < 3) return;
     const rate = ad.n / ad.t, capped = rate > 29 && rate < 31.5 && ad.even > ad.n * 0.9; ad.n = ad.t = ad.even = 0;
+    if (ad.last) { ad.done = true; if (rate < 25) autoLow(); return; }                     // everything has been tried: was it enough?
     if (ad.undo) {                                                                         // did the last step help?
       const s = ad.undo; ad.undo = null;
-      if (rate < ad.before * s.gain) { s.undo(); ad.log.push('-' + s.kind); while (STEPS[ad.k] && STEPS[ad.k].kind === s.kind) ad.k++; ad.wait = 1; if (ad.k >= STEPS.length) ad.done = true; return; }
+      if (rate < ad.before * s.gain) { s.undo(); ad.log.push('-' + s.kind); while (STEPS[ad.k] && STEPS[ad.k].kind === s.kind) ad.k++; ad.wait = 1; if (ad.k >= STEPS.length) ad.last = true; return; }
     }
     if (rate >= 45 || capped) return;
-    const s = STEPS[ad.k++]; if (!s) { ad.done = true; return; }
+    const s = STEPS[ad.k++]; if (!s) { ad.last = true; return; }
     s.go(); ad.log.push('+' + s.kind); ad.undo = s; ad.before = rate; ad.wait = 1.5;
   }
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, Number(q.get('dpr') || 1.5)) * RES[ad.i], w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
+    const dpr = Math.min(window.devicePixelRatio || 1, Number(q.get('dpr') || 1.5), gfx.low ? 0.6 : 99) * RES[ad.i], w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { renderer.setSize(w, h, false); post.resize(w, h); camera.aspect = w / h; }
   }
   // Puts one rider and their board where their state says, and poses them. Used for you, the rivals and the friends alike.
@@ -569,7 +594,7 @@ try {
     const mz = pl.z + 3, sl = (W.roadY(mz + 0.5) - W.roadY(mz - 0.5));
     mN.set(0, 1, -sl).normalize(); mP.set(W.roadX(mz), W.roadY(mz) + 0.004, mz);
     if (lite) lite.update(everyone, me, W.chunks, mN, mP, pl);
-    post.mirror(scene, camera, mP, mN, [veg.grass, fx.mesh, sea], U);
+    if (!gfx.low) post.mirror(scene, camera, mP, mN, [veg.grass, fx.mesh, sea], U);
     // post-process inputs
     const u = post.uniforms, sp = Math.abs(pl.v);
     TMPV.set(pl.x, pl.y + 0.9, pl.z).project(camera); u.uCenter.value.set(TMPV.x * 0.5 + 0.5, TMPV.y * 0.5 + 0.5);
@@ -607,7 +632,7 @@ try {
       if (jm) hudJumpFill.style.width = ((pl.charge + pl.sup) / 3 * 100).toFixed(0) + '%';
       const bk = 's' + ((tr.stage.n - 1) % 4 + 1); hudTimer.firstChild.nodeValue = clock(tr.stage.t); hudTimer.lastChild.textContent = best[bk] > 0 ? 'BEST ' + clock(best[bk]) : '';
       boardT -= 0.1; if (boardT <= 0) { boardT = 0.3; drawBoard(); }
-      if (hudBiome) hudBiome.textContent = Math.round(fps) + ' fps';
+      if (hudBiome) hudBiome.textContent = Math.round(fps) + ' fps' + (onTouch ? ', ' + gfxName() : '');
       const left = tr.stage.n * W.FIN + W.FIN_Z - pl.z; const ahead = others.filter(a => a.shown && a.pl.z > pl.z).length, nAll = others.filter(a => a.shown).length + 1;
       hudStage.textContent = 'STAGE ' + tr.stage.n + (race.mode === 'free' ? '' : ' / ' + race.stages) + '  ·  ' + PLACES[W.biomeAt(pl.z).i] + '  ·  ' + Math.max(0, Math.round(left)) + ' m' + (nAll > 1 ? '  ·  ' + ORD[ahead] + ' / ' + nAll : '');
       hudStageBar.style.width = (clamp(1 - left / W.FIN, 0, 1) * 100).toFixed(1) + '%';
@@ -663,7 +688,7 @@ try {
     others.forEach((a, i) => { if (a.game) a.game.respawn(1.5 + i * 0.8, START_LANES[(i + 1 + peers.size) % START_LANES.length]); });
     for (const k in finished) delete finished[k]; grabsDone.clear();
     if (o) setup(o); else W.configure({ biome: W.CFG.bio0, lock: W.CFG.lock, obstacles: !!W.CFG.obst });                 // same road: stand everything back up
-    cam.pos = [pl.x, pl.y + 2, pl.z - 5]; cam.yaw = pl.yaw; started = false; frozen = Math.max(0.01, Math.min(10, seconds || 3)); goT = 0; setHelp(false); document.body.classList.add('playing');
+    cam.pos = [pl.x, pl.y + 2, pl.z - 5]; cam.yaw = pl.yaw; started = false; frozen = Math.max(0.01, Math.min(10, seconds || 3)); goT = 0; setHelp(false); document.body.classList.add('playing'); armFast();
   }
   // Where you stand on the start line while the home screen is up (in a room, everyone gets a place of their own).
   let parkSlot = 0;
@@ -674,8 +699,9 @@ try {
     if (on) { race.over = false; hudFin.classList.remove('show', 'final'); finShow = 0; started = false; frozen = 0; game.respawn(0, START_LANES[parkSlot]); letGo(); others.forEach((a, i) => { if (a.game) a.game.respawn(1.5 + i * 0.8, START_LANES[i + 1]); }); if (rider) rider.reset(); }
     else { cam.pos = [pl.x, pl.y + 2, pl.z - 5]; cam.yaw = pl.yaw; }
   }
-  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, away: v => { v = !!v; if (v !== away) { away = v; if (onTouch) letGo(); } }, res: () => RES[ad.i], tier: () => ad.log.slice(), steps: STEPS, dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
+  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, away: v => { v = !!v; if (v !== away) { away = v; if (onTouch) letGo(); } }, res: () => RES[ad.i], tier: () => ad.log.slice(), steps: STEPS, graphics: setGraphics, gfx: () => ({ ...gfx, name: gfxName() }), dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
     sim: s => { started = true; for (let i = 0; i < s * 60; i++) simulate(1 / 60); return window.__kz.state(); }, info: () => renderer.info.render };
+  setGraphics(opts.graphics, opts.low);
   requestAnimationFrame(frame);
 } catch (e) { fail(e); }
 return api;
