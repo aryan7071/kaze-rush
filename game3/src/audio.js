@@ -52,7 +52,7 @@ export function makeAudio() {
   }
   // Called about 30 times a second: lines up the notes for the next fifth of a second.
   function mTick(s, dt) {
-    const want = Math.min(1, s.speed / 20), k = want > mInt ? 0.9 : 0.4;
+    const want = s.menu ? 0.45 : Math.min(1, s.speed / 20), k = want > mInt ? 0.9 : 0.4;
     mInt += (want - mInt) * Math.min(1, dt * k); mLift += ((s.boost ? 1 : 0) - mLift) * Math.min(1, dt * 3); mDark = !!s.dark;
     mBpm = 88 + 70 * mInt + 22 * mLift;
     const now = ctx.currentTime; if (mNext < now) mNext = now + 0.05;
@@ -71,6 +71,7 @@ export function makeAudio() {
     return { g, f };
   }
   function start() {
+    if (document.hidden) return;                                               // a race can start while the tab is hidden: stay quiet until it is back
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     // out: every sound effect. mus: the music. Both meet at a limiter so that loud moments squash instead of crackling.
@@ -109,7 +110,9 @@ export function makeAudio() {
   const aim = (p, v, tc) => p.setTargetAtTime(v, ctx.currentTime, tc || 0.07);
   return {
     start,
-    // every frame: s = { speed, rolling, grind, slide, wet, offroad }. Acts about 30 times a second, however fast the game draws.
+    // tab hidden: everything stops where it is, and carries on from there when the tab is back
+    pause(on) { if (!ctx) return; if (on) ctx.suspend(); else ctx.resume(); },
+    // every frame: s = { menu, speed, rolling, grind, slide, wet, offroad }. Acts about 30 times a second, however fast the game draws.
     update(s) {
       if (!ctx) return;
       const now = ctx.currentTime, dt = now - last; if (dt < 0.03) return; last = now;

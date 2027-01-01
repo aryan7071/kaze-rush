@@ -129,6 +129,9 @@ try {
   // the start card: four lines of keys, gone at the first key press
   const setHelp = on => document.body.classList.toggle('help', on);
   window.addEventListener('keydown', e => { if (!menu && e.code === 'KeyM' && !e.repeat) { sfx.start(); document.getElementById('mus').textContent = '♪ M: MUSIC ' + (sfx.music() ? 'ON' : 'OFF'); } });
+  // Sound starts at the first click, tap or key anywhere, home screen included. Browsers count a tap when the finger lifts, so both ends are listened for.
+  for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(n, () => sfx.start(), { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => sfx.pause(document.hidden));
   // Tab, held like a scoreboard: the full list of tricks and achievements, for whoever wants it
   const setFull = on => document.body.classList.toggle('full', on);
   window.addEventListener('keydown', e => { if (!menu && e.code === 'Tab') { e.preventDefault(); setFull(true); } });
@@ -297,7 +300,7 @@ try {
     const fresh = tr.toastNew === true;                                                    // a message sounds once, however many steps pass before it is drawn
     if (fresh && rider && (tr.toastCls === 'good' || tr.toastCls === 'gold')) rider.play(AURA[auraI++ % AURA.length], 0.3);      // landed it: show off a little
     if (fresh && tr.toastCls === 'good') sfx.chime(3); if (fresh && tr.toastCls === 'gold') sfx.chime(4); if (fresh) tr.toastNew = 'heard';
-    sfx.update({ speed: started ? sp : 0, boost: pl.boosting, dark: mood.exp < 0.86, rolling: pl.ground, grind: !!pl.grind, slide: pl.slide, wet, offroad: !pl.onRoad, rain: mood.rain, snow: mood.snow, night: mood.exp < 0.7 });
+    sfx.update({ menu, speed: started ? sp : 0, boost: pl.boosting, dark: mood.exp < 0.86, rolling: pl.ground, grind: !!pl.grind, slide: pl.slide, wet, offroad: !pl.onRoad, rain: mood.rain, snow: mood.snow, night: mood.exp < 0.7 });
     achievements(dt, ev);
     pl.ev = {};
     if (pl.ground && wet && sp > 1) {                                                      // rolling through standing water
