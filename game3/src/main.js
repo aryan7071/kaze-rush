@@ -1,6 +1,6 @@
 // Kaze Rush: entry point. Wires the world, rider, camera, effects and HUD together and runs the frame loop.
 import * as THREE from 'three';
-import { clamp, ss, lerp, spr, Q, V } from './util.js';
+import { clamp, ss, lerp, showSteer, spr, Q, V } from './util.js';
 import * as W from './world.js';
 import * as Veg from './veg.js';
 import { LOOK, patchFog, bakeSky, makeSky, makeEnv, makeSea, makeLights } from './sky.js';
@@ -23,6 +23,7 @@ const LOOKS = [
   { hair: [0.93, 0.42, 0.24], cloth: [1.0, 0.90, 0.60], tag: '#ff8a52' }, { hair: [0.62, 0.46, 0.96], cloth: [0.86, 0.80, 1.0], tag: '#a98bff' },
   { hair: [0.45, 0.80, 0.36], cloth: [0.90, 1.0, 0.70], tag: '#8be06a' },
 ];
+const CAM_TURN = 4.5;                            // how fast the camera swings round behind you in a turn, per second: higher is tighter
 const RIVALS = [['Aki', 0.85, 14.8], ['Mika', 0.6, 14.2], ['Ren', 0.4, 13.6], ['Yuzu', 0.7, 14.5], ['Sora', 0.5, 13.9]];
 const cleanName = s => String(s === undefined ? '' : s).replace(/[^\p{L}\p{N} _\-]/gu, '').slice(0, 14) || 'Rider';
 
@@ -186,7 +187,7 @@ try {
     if (camo) { cam.pos = [pl.x + camo[0], pl.y + camo[1], pl.z + camo[2]]; cam.look = [pl.x, pl.y + 0.9, pl.z]; cam.fov = camo[3] || 40; return; }
     if (free) { const x = W.laneX(free[0], free[2]), tx = W.laneX(free[3], free[5]); cam.pos = [x, W.h(x, free[2]) + free[1], free[2]]; cam.look = [tx, W.h(tx, free[5]) + free[4], free[5]]; cam.fov = free[6] || 55; return; }
     let d = pl.yaw - cam.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-    cam.yaw += d * Math.min(1, dt * 2.6);
+    cam.yaw += d * (1 - Math.exp(-dt * CAM_TURN));
     const sp = Math.abs(pl.v), low = Math.max(pl.tuck, pl.crouch * 0.5);
     const gy = W.h(pl.x, pl.z), airH = Math.max(0, pl.y - gy), lift = Math.min(airH, 2.5);
     const dist = 2.55 + sp * 0.045 - low * 0.35 + lift * 0.12 - 0.7 * (cam.punch || 0), hgt = 1.22 + sp * 0.008 - low * 0.38 + lift * 0.18;
@@ -440,7 +441,7 @@ try {
   const hudCombo = document.getElementById('combo'), hudScore = document.getElementById('score'), hudToast = document.getElementById('toast');
   const kb = (k, t) => '<span><kbd>' + k.split(' ').join('</kbd><kbd>') + '</kbd> ' + t + '</span>';
   // One short line, the same everywhere: the game explains itself as you play.
-  const SIMPLE = kb('W A S D', 'move') + kb('Space', 'jump · hold = super jump') + kb('Q E', 'hit') + kb('F', 'trick');
+  const SIMPLE = kb('W A S D', 'move') + kb('Space', 'hold, release to jump') + kb('Q E', 'hit') + kb('F', 'trick');
   const KEYBAR = { ground: SIMPLE, air: SIMPLE, grind: SIMPLE };
   const hudKeys = document.getElementById('keys'); let keyMode = '';
   const hudFin = document.getElementById('fin'), hudStage = document.getElementById('stagetxt'), hudStageBar = document.getElementById('stagefill'); let finShow = 0;
@@ -589,7 +590,8 @@ try {
   function draw(dt) {
     resize();
     camera.position.fromArray(cam.pos); camera.fov = onTouch && !menu && camera.aspect < 1 ? 2 * THREE.MathUtils.RAD2DEG * Math.atan(Math.tan(cam.fov / 2 * THREE.MathUtils.DEG2RAD) * (1.5 - 0.5 * camera.aspect)) : cam.fov; camera.up.set(0, 1, 0); camera.lookAt(cam.look[0], cam.look[1], cam.look[2]);
-    if (!camo) camera.rotateZ(-pl.steer * 0.05 * Math.min(1, Math.abs(pl.v) / 8));
+    cam.steer = showSteer(cam.steer || 0, pl.steer, dt);
+    if (!camo) camera.rotateZ(-cam.steer * 0.05 * Math.min(1, Math.abs(pl.v) / 8));
     if (shake > 0.002 && !paused) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= Math.exp(-dt * 9); }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     lights.follow(pl.x + Math.sin(pl.yaw) * 14, pl.y, pl.z + Math.cos(pl.yaw) * 14);

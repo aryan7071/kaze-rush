@@ -60,6 +60,9 @@ export const Q = {
   chain: (...qs) => qs.reduce((a, b) => Q.mul(a, b)),
 };
 
+// Steering as it is shown (head turn, screen tilt): follows the real value, but never so fast that the picture snaps.
+// 12 a second is the quickest a computer rival's steering ever changes, so theirs is shown untouched.
+export const showSteer = (shown, steer, dt) => shown + clamp(steer - shown, -12 * dt, 12 * dt);
 // Damped spring toward a target, state kept on object o under key. w = stiffness (rad/s), z = damping ratio.
 export function spr(o, key, target, dt, w, z) {
   if (o[key] === undefined) { o[key] = target; o[key + 'V'] = 0; }

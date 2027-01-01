@@ -247,9 +247,9 @@ export default function Page() {
                 <p className="hint">{gfx === 'auto' ? 'Picks what this phone can keep up with. Tap Auto to test again.' : gfx === 'high' ? 'Everything on. Best on a fast phone.' : 'Simpler picture, much less work for the phone.'}</p>
               </div></div>
               <h3 className="keyed">Keys</h3>
-              <p className="keys keyed"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Space</kbd> jump, hold for a super jump &nbsp; <kbd>Q</kbd><kbd>E</kbd> hit &nbsp; <kbd>F</kbd> trick &nbsp; <kbd>Shift</kbd> boost &nbsp; <kbd>Tab</kbd> all tricks</p>
+              <p className="keys keyed"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>Space</kbd> hold, release to jump (hold longer for a super jump) &nbsp; <kbd>Q</kbd><kbd>E</kbd> hit &nbsp; <kbd>F</kbd> tap in the air, flips on release &nbsp; <kbd>Shift</kbd> boost &nbsp; <kbd>Tab</kbd> all tricks</p>
               <h3 className="fingers">Controls</h3>
-              <p className="keys fingers"><kbd>Stick</kbd> steer, pull down to brake, flick up or down in the air to flip &nbsp; <kbd>Jump</kbd> hold for a super jump, tap again in the air &nbsp; <kbd>Flip</kbd><kbd>Grab</kbd> tap for board tricks, hold for grabs &nbsp; <kbd>Hit</kbd> kick, or slap a rider right beside you &nbsp; <kbd>Boost</kbd> uses flow</p>
+              <p className="keys fingers"><kbd>Stick</kbd> steer, pull down to brake, flick up or down in the air to flip &nbsp; <kbd>Jump</kbd> hold, release to jump (hold longer for a super jump), tap again in the air &nbsp; <kbd>Flip</kbd><kbd>Grab</kbd> tap for board tricks (they start on release), hold for grabs &nbsp; <kbd>Hit</kbd> kick, or slap a rider right beside you &nbsp; <kbd>Boost</kbd> uses flow</p>
               {playing && <div className="row">
                 <button onClick={() => toMenu(room ? 'lobby' : 'home')}>{room ? 'Back to the room' : 'Quit to menu'}</button>
                 {room && <button onClick={leaveRoom}>Leave room</button>}

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, VRMSpringBoneCollider, VRMSpringBoneColliderShapeCapsule, VRMSpringBoneColliderShapeSphere } from '@pixiv/three-vrm';
-import { V, Q, clamp, ss, lerp, spr, rng } from './util.js';
+import { V, Q, clamp, ss, lerp, showSteer, spr, rng } from './util.js';
 import * as G from './geo.js';
 
 export const DECK = 0.094;                       // height of the deck's top face above the ground
@@ -308,7 +308,7 @@ export async function loadRider(opt = {}) {
     const P = Object.assign({}, CRUISE), al = Math.abs(lean) / 0.40;
     P.k -= 0.06 * al; P.chestPitch += -lean * 0.45; P.hLs += 0.12 * al; P.hLu += 0.10 * al; P.hRs += 0.12 * al; P.hRu += 0.10 * al;   // carving: sit into heel turns, fold over toe turns
     mixP(P, EASY, ss(5.5, 1.5, sp)); mixP(P, FAST, ss(11, 19, sp));
-    P.chestYaw += pl.steer * 0.16; P.headYaw += pl.steer * 0.22;
+    st.steer = showSteer(st.steer || 0, pl.steer, dt); P.chestYaw += st.steer * 0.16; P.headYaw += st.steer * 0.22;
     for (const key of ['k', 'chestPitch', 'chestYaw', 'headYaw', 'headPitch']) if (gb[key]) P[key] += gb[key] * gws;
     mixP(P, SLIDE, pl.slide);
     mixP(P, CROUCH, clamp(pl.crouch + Math.max(soak, 0) + st.landK * 0.9, 0, 1) * (1 - pl.tuck));

@@ -7,6 +7,9 @@ import * as W from './world.js';
 
 const G_ = 9.81, G_AIR = 20;                      // heavier in the air than on the ground: jumps snap up and come down, no floating
 export const PUSH_MAX = 15, BOOST_MAX = 36;     // m/s: what pushing gets you to, and what boosting does
+// How fast your steering follows the keys or stick, per second: higher is snappier. STEER_IN: starting a turn. STEER_OUT: letting
+// go or changing direction. Only for the human player; computer rivals use STEER_BOT.
+const STEER_IN = 14, STEER_OUT = 18, STEER_BOT = 6;
 const TAU = Math.PI * 2, KICK_T = 0.50, SLAP_T = 0.42, SPIN_OUT = 0.95, TAP = 0.17, NTH = ['', 'Double ', 'Triple ', 'Quad '];
 // Poses held in the air: [name, points, points per second held]. 1: F held, 2: G held, 3: F and G, 4: A and D.
 export const GRABS = [null, ['Indy grab', 80, 300], ['Method', 120, 340], ['Rocket air', 160, 380], ['Airwalk', 200, 420]];
@@ -162,7 +165,8 @@ export function createPlayer(q, opt = {}) {
     // spinning out from a slap: two turns on the spot, slowing to a stop, and no steering or pushing until it is over
     if (pl.spinT > 0) { pl.spinT -= dt; const u = 1 - Math.max(0, pl.spinT) / SPIN_OUT; pl.spinA = pl.spinT > 0 ? pl.spinDir * 2 * TAU * (1 - (1 - u) * (1 - u)) : 0; }
     const dizzy = pl.spinT > 0, steerIn = dizzy ? 0 : (input.left ? 1 : 0) - (input.right ? 1 : 0);
-    pl.steer += (steerIn - pl.steer) * Math.min(1, dt * 6);
+    if (bot || auto) pl.steer += (steerIn - pl.steer) * Math.min(1, dt * STEER_BOT);
+    else pl.steer += (steerIn - pl.steer) * (1 - Math.exp(-dt * (steerIn && pl.steer * steerIn >= 0 ? STEER_IN : STEER_OUT)));   // exp: the same feel at any frame rate
     const sp = Math.abs(pl.v), ax = Math.abs(W.roadD(pl.x, pl.z));
     pl.onRoad = ax < W.RW + 0.6; pl.wet = pl.ground && W.puddle(pl.x, pl.z);
     pl.land = Math.max(0, pl.land - dt * 3.2); pl.bonk = Math.max(0, pl.bonk - dt * 2);

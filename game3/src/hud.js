@@ -260,7 +260,7 @@ const HTML = `<canvas id="c"></canvas>
 <div class="hud" id="help">
   <table class="keyed">
     <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>move</td></tr>
-    <tr><td><kbd>Space</kbd></td><td>jump · hold = super jump</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>hold, release to jump</td></tr>
     <tr><td><kbd>Q</kbd><kbd>E</kbd></td><td>hit</td></tr>
     <tr><td><kbd>F</kbd></td><td>trick</td></tr>
   </table>
@@ -268,7 +268,7 @@ const HTML = `<canvas id="c"></canvas>
   <table class="fingers">
     <tr><td><kbd>Stick</kbd></td><td>steer · pull down to brake</td></tr>
     <tr><td></td><td>flick in the air to flip</td></tr>
-    <tr><td><kbd>Jump</kbd></td><td>hold = super jump</td></tr>
+    <tr><td><kbd>Jump</kbd></td><td>hold, release to jump</td></tr>
   </table>
   <p class="fingers">touch a control to start</p>
 </div>
