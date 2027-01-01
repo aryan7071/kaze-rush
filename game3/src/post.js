@@ -21,7 +21,7 @@ uniform float uNear,uFar,uFocus,uBlur,uSunVis,uTime,uDof,uFlash;
 uniform vec3 uWxFog,uWxTint;uniform float uWxDen,uWxSky,uWxSat,uRain;                // the stage's weather: haze, tint, colourfulness, rain
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float linZ(float d){float z=d*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
-vec3 aces(vec3 x){                                                             // ACES filmic (RRT + ODT fit)
+vec3 aces(vec3 x){                                                             // ACES filmic (RRT + ODT fit), by Stephen Hill, from Baking Lab (MIT, see CREDITS.md)
   const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777);
   const mat3 B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
   x=A*x;vec3 a=x*(x+.0245786)-.000090537;vec3 b=x*(.983729*x+.4329510)+.238081;return clamp(B*(a/b),0.,1.);}

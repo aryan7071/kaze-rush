@@ -263,6 +263,8 @@ export default function Page() {
                 <li><b>World, boards, cars, buildings, effects</b> made in code for this game. No downloaded models or textures.</li>
                 <li><b>Music and sound</b> synthesised live in your browser by the game. No samples or recordings.</li>
                 <li><b>three.js</b> MIT · <b>@pixiv/three-vrm</b> MIT · <b>Trystero</b> MIT · <b>React</b> MIT · <b>Next.js</b> MIT</li>
+                <li><b>Inspiration</b> inspired by Sora Drift by Somnath Mahanta. A separate project: no code or assets from it are used here.</li>
+                <li><a href="THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener noreferrer">Full third-party licences</a></li>
               </ul>
             </>)}
             <button className="big" onClick={() => setPanel(null)}>Done</button>

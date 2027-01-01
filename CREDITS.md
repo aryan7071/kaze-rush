@@ -1,8 +1,10 @@
 # Credits and licences
 
-Checked on 2026-12-28. The short version: everything that reaches a player's browser is either written for this
-game or released under a licence that allows free and commercial use, including on a site that shows adverts.
-Nothing here needs payment, and nothing needs credit on screen (credit is given anyway, in the game's Credits sheet).
+Checked on 2027-01-02. The short version: everything that reaches a player's browser is either written for this
+game or released under a licence that allows free and commercial use, including on a site that shows adverts, apart from
+a few one-line formulas whose first author could not be confirmed (listed under "Small pieces of public code").
+Nothing here needs payment. The code licences need their text to travel with the code: it is in
+`web/public/THIRD-PARTY-LICENSES.txt`, which the game's Credits sheet links to.
 
 This file is a record of what was checked, not legal advice.
 
@@ -11,22 +13,32 @@ This file is a record of what was checked, not legal advice.
 Eight avatars from the VRoid Project (pixiv), all released by pixiv under **CC0 1.0** (public domain dedication:
 copyright waived, any use including commercial, no credit required).
 
-| In game | File | Original name | Licence written inside the file |
-|---|---|---|---|
-| Shibu | `game3/assets/chars/shibu.vrm` | 千駄ヶ谷渋 (Sendagaya Shibu) | commercial use: allow, credit: unnecessary, modification: allow, redistribution: allow |
-| Shino | `shino.vrm` | 千駄ヶ谷篠 (Sendagaya Shino) | same |
-| Fumi | `fumi.vrm` | 桜田 史利矢 (Sakurada Fumiriya) | same |
-| Vivi | `vivi.vrm` | ビビ (β AvatarSample_E) | same |
-| Vita | `vita.vrm` | ヴィータ (β AvatarSample_F) | same |
-| Ruby | `ruby.vrm` | ヴィクトリア・ルービン (β AvatarSample_G) | same |
-| Yami | `dark.vrm` | AvatarSample_D (dark version) | CC0, and same |
-| Kai | `kai.vrm` | HairSample_Male | CC0, and same |
+| In game | File in `game3/assets/chars` | Name inside the file | File it came from | pixiv's CC0 statement |
+|---|---|---|---|---|
+| Shibu | `shibu.vrm` | 千駄ヶ谷渋 (Sendagaya Shibu) | `AvatarSample_D.vrm` | [360012381793](https://vroid.pixiv.help/hc/ja/articles/360012381793) (β Ver AvatarSample_1, "Sendagaya_Shibu") |
+| Shino | `shino.vrm` | 千駄ヶ谷篠 (Sendagaya Shino) | `Sendagaya Shino.vrm` | [360013482714](https://vroid.pixiv.help/hc/ja/articles/360013482714) ("Sendagaya_Shino") |
+| Fumi | `fumi.vrm` | 桜田 史利矢 (Sakurada Fumiriya) | `Sakurada Fumiriya.vrm` | [360014788554](https://vroid.pixiv.help/hc/ja/articles/360014788554) ("Sakurada_Fumiriya") |
+| Vivi | `vivi.vrm` | ビビ | `AvatarSample_E.vrm` | [360014900273](https://vroid.pixiv.help/hc/ja/articles/360014900273) (β Ver AvatarSample_2, "Vivi") |
+| Vita | `vita.vrm` | ヴィータ | `AvatarSample_F.vrm` | [360014900113](https://vroid.pixiv.help/hc/ja/articles/360014900113) (β Ver AvatarSample_3, "Vita") |
+| Ruby | `ruby.vrm` | ヴィクトリア・ルービン | `AvatarSample_G.vrm` | [360014900233](https://vroid.pixiv.help/hc/ja/articles/360014900233) (β Ver AvatarSample_4, "Victoria Rubin") |
+| Yami | `dark.vrm` | AvatarSample_D | `AvatarSample_D_Darkness.vrm` | 360012381793 again: it shows this "darkness version" of Shibu, but does not use the name AvatarSample_D |
+| Kai | `kai.vrm` | HairSample_Male | `HairSample_Male.vrm` | [4402614652569](https://vroid.pixiv.help/hc/en-us/articles/4402614652569) (listed by that name) |
 
-- pixiv's own statement, listing these sample models as CC0 ("Copyright is waived, and there is no particular limit
-  when using them"): https://vroid.pixiv.help/hc/en-us/articles/4402614652569
-- Where the files were downloaded from (a CC0 collection of those same samples): https://opengameart.org/content/vroid-studio-cc0-models
+- **pixiv's pages.** Each was opened on 2027-01-02 and says the model is CC0. The articles for Shibu, Shino, Fumiriya,
+  Vivi, Vita and Victoria Rubin also say that pixiv Inc. "has waived all copyright and related or neighboring rights" to
+  the name in quotes above. The general article, 4402614652569, lists the CC0 models only as HairSample_Male,
+  HairSample_Female and β Ver AvatarSample_1 to 4.
+- **Where the files came from:** https://opengameart.org/content/vroid-studio-cc0-models (licence: CC0, author: VRoid
+  Project, submitted by hecko). Every file there was compared with the one in the game on 2027-01-02: the 3D data and the
+  permissions are identical in all eight, and only the pictures differ.
+- **Names that look alike.** The page also says its AvatarSample D to G are unrelated to the samples with the same names
+  in today's VRoid Studio, which are not CC0.
+- **Permissions inside each file** (this includes Vivi, Vita and Ruby): author "VRoidプロジェクト", use by everyone,
+  commercial use allowed, credit unnecessary, modification and redistribution allowed. The licence name field says "CC0" in
+  `dark.vrm` and `kai.vrm`, and "Other" with a link to those same permissions in the other six.
+  `game3/tools/pack-avatars.mjs` prints the licence name and commercial use when it runs.
+- The `.webp` portraits are the thumbnails from inside the same files. `game3/assets/avatar.js` is `shibu.vrm` again, as text.
 - CC0 itself: https://creativecommons.org/publicdomain/zero/1.0/
-- Each `.vrm` file carries its permissions in its own metadata; `game3/tools/pack-avatars.mjs` prints them when it runs.
 - What was changed: textures scaled down and stored as WebP so each file is about 4 MB instead of 15 to 21 MB.
   The game also paints shorts under the skirts at load time.
 
@@ -44,27 +56,45 @@ Kaze Rush was inspired by **Sora Drift** by Somnath Mahanta ([@SomnathMhnta](htt
 
 Kaze Rush is a separate project and is not affiliated with Sora Drift. No code or assets from it are used here.
 
-## Made for this game (no third-party material)
+## Made for this game
 
 - The road, terrain, sea, sky, weather, trees, grass, houses, shops, shrines, cars, barriers, skateboards and all
-  effects are generated by the code in `game3/src`. No models or textures are downloaded for them.
+  effects are generated by the code in `game3/src`. No models or textures are downloaded for them. The small
+  pieces of public code they use are listed in the next section.
 - All music and sound effects are synthesised live in the browser (`game3/src/audio.js`). No samples or recordings.
 - The game's name, logo type and interface are original. The interface uses fonts already on the player's device.
+
+## Small pieces of public code in `game3/src`
+
+| Where | What | Source and licence |
+|---|---|---|
+| `post.js`, `aces()` | ACES tone mapping fit by Stephen Hill | [Baking Lab](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl), MIT |
+| `util.js`, `rng()` | Mulberry32 random numbers by Tommy Ettinger | [gist](https://gist.github.com/tommyettinger/46a874533244883189143505d203312c), public domain (CC0) |
+| `util.js`, `hash21()` | one-line shader hash (123.34, 456.21, 45.32) | widely copied, first author and licence **not confirmed** |
+| `post.js`, `h21()` and the grain | one-line sine hash (43758.5453) | widely copied, first author and licence **not confirmed** |
+| `veg.js`, leaf fade | one-line dither pattern (52.9829, .06711, .00584) | widely copied, first author and licence **not confirmed** |
+| `world.js`, `hsh()` | integer hash (374761393, 668265263, 1274126177) | widely copied, first author and licence **not confirmed** |
 
 ## Code that ships to the browser
 
 | Library | Licence | Used for |
 |---|---|---|
-| three.js 0.188 | MIT | 3D rendering |
-| @pixiv/three-vrm 3.7 (and its sub-packages) | MIT | loading and animating the riders |
-| trystero 0.27 (`@trystero-p2p/core`, `@trystero-p2p/nostr`) | MIT | peer-to-peer rooms |
-| @noble/secp256k1 3.3 | MIT | used by trystero to sign relay messages |
-| react, react-dom 19.3, scheduler | MIT | the menus |
-| next 16.5 (client runtime) | MIT | the site shell |
-| @swc/helpers | Apache-2.0 | small helpers the compiler adds |
+| three.js 0.188.0 | MIT | 3D rendering |
+| @pixiv/three-vrm 3.7.0 (and its six sub-packages) | MIT | loading and animating the riders |
+| trystero 0.27.0 (`@trystero-p2p/core`, `@trystero-p2p/nostr`) | MIT | peer-to-peer rooms |
+| @noble/secp256k1 3.3.0 | MIT | used by trystero to sign relay messages |
+| react, react-dom, react-server-dom-turbopack 19.3.0-canary-89d7b2b4-20261123, scheduler | MIT | the menus. These are the copies inside Next.js, which it ships in place of the installed react and react-dom 19.3.1 |
+| next 16.5.3 (client and Turbopack runtime) | MIT | the site shell |
+| @swc/helpers 0.5.24 | Apache-2.0 | small helpers the compiler adds |
+| process (the copy inside Next.js) | MIT | a small stand-in Next.js adds |
+| core-js 3.38.1, whatwg-fetch 3.0.0, object-assign 4.1.1 | MIT | Next.js's polyfills, loaded by old browsers only |
+| fromentries, three TC39 proposal polyfills, two snippets by Jason Miller | MIT, Apache-2.0 | a few lines each in Next.js's small polyfill file |
 
-MIT and Apache-2.0 both allow commercial use. Their one condition is that the licence text stays with the code; the
-bundled files keep those notices, and the full texts are in each package under `node_modules`.
+MIT and Apache-2.0 both allow commercial use. Their main condition is that the copyright and licence text stays with the
+code. The built files do **not** do that by themselves: `game.js` keeps only short notices for three.js and three-vrm, and
+the site's own scripts are stripped of almost all of them. The full texts are therefore published with the site, in
+[`web/public/THIRD-PARTY-LICENSES.txt`](web/public/THIRD-PARTY-LICENSES.txt), linked from the game's Credits sheet.
+Update that file whenever a package is added or upgraded.
 
 ## Build tools only (never sent to players)
 

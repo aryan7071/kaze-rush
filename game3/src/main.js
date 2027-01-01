@@ -24,7 +24,7 @@ const LOOKS = [
   { hair: [0.45, 0.80, 0.36], cloth: [0.90, 1.0, 0.70], tag: '#8be06a' },
 ];
 const CAM_TURN = 4.5;                            // how fast the camera swings round behind you in a turn, per second: higher is tighter
-const RIVALS = [['Aki', 0.85, 14.8], ['Mika', 0.6, 14.2], ['Ren', 0.4, 13.6], ['Yuzu', 0.7, 14.5], ['Sora', 0.5, 13.9]];
+const RIVALS = [['Aki', 0.85, 14.8], ['Haru', 0.6, 14.2], ['Nao', 0.4, 13.6], ['Yuzu', 0.7, 14.5], ['Riku', 0.5, 13.9]];
 const cleanName = s => String(s === undefined ? '' : s).replace(/[^\p{L}\p{N} _\-]/gu, '').slice(0, 14) || 'Rider';
 
 // opts: mount (element, default the page body), rivals (how many computer riders), name (yours), char / board (which rider

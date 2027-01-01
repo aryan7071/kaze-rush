@@ -2,6 +2,7 @@
   "name": "kaze-rush-web",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "scripts": {
     "game": "cd ../game3 && npm run build && cd ../web && node scripts/copy-game.mjs",
     "dev": "npm run game && next dev",
