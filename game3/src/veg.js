@@ -103,11 +103,22 @@ function barkTex() {
 const rndDir = rnd => { const z = rnd() * 2 - 1, a = rnd() * 6.283, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), z, r * Math.sin(a)]; };
 const perp = (d, rnd) => V.norm(V.cross(d, rndDir(rnd)));
 function addCard(cards, p, u, size, rnd, cell) { cards.push({ p, u: V.norm(u), size, r: rndDir(rnd), cell: cell === undefined ? Math.floor(rnd() * 4) : cell }); }
+function thin(cards, keep) {
+  const mid = k => V.add(k.p, V.sc(k.u, k.size * 0.44)), at = cards.map(mid), best = at.map(() => 1e9), out = [], grow = Math.pow(cards.length / keep, 0.5) * 0.74;
+  let i = at.reduce((b, p, j) => (p[1] > at[b][1] ? j : b), 0);
+  while (out.length < keep) {                                                // always the card furthest from those already kept
+    const k = cards[i], size = k.size * grow; out.push(Object.assign({}, k, { size, p: V.sub(at[i], V.sc(k.u, size * 0.44)) }));
+    let far = -1; for (let j = 0; j < at.length; j++) { best[j] = Math.min(best[j], V.len(V.sub(at[j], at[i]))); if (best[j] > far) far = best[j]; } i = best.indexOf(far);
+  }
+  return out;
+}
 // Turns the list of cards into a mesh. Shading normals lean outward from the crown centre; colour holds the occlusion.
-function cardsGeo(cards, atlas) {
+// keep: how many cards to draw (touch devices, for trees further off). The ones kept are spread evenly over the crown and grow to fill it.
+function cardsGeo(cards, atlas, keep) {
   const g = G.make(); let c = [0, 0, 0], R = 0;
   for (const k of cards) c = V.add(c, V.sc(k.p, 1 / cards.length));
   for (const k of cards) R = Math.max(R, V.len(V.sub(k.p, c)) + k.size * 0.5);
+  if (keep) cards = thin(cards, keep);
   for (const k of cards) {
     const out = V.norm(V.sub(V.add(k.p, V.sc(k.u, k.size * 0.4)), c));
     let n = V.cross(k.u, k.r); if (V.len(n) < 0.1) n = V.cross(k.u, [0.3, 0.9, 0.2]); n = V.norm(n);
@@ -124,8 +135,10 @@ function cardsGeo(cards, atlas) {
   }
   return G.finish(g);
 }
-function broadleaf(seed, o) {
-  const rnd = rng(seed), wood = G.make(), cards = [], bark = [0.42, 0.36, 0.31];
+// lite: also build two simpler versions of the tree, for touch devices: mid (fewer twigs and cards) and far (a trunk and a few big cards).
+const ends = pts => [pts[0], pts[pts.length >> 1], pts[pts.length - 1]];
+function broadleaf(seed, o, lite) {
+  const rnd = rng(seed), wood = G.make(), wood1 = G.make(), wood2 = G.make(), cards = [], bark = [0.42, 0.36, 0.31];
   const grow = (start, dir, len, rad, depth) => {
     const segs = [7, 5, 4, 3][depth], sides = [9, 6, 5, 4][depth], pts = [start]; let d = dir.slice(), p = start;
     const bend = V.sc(perp(d, rnd), (0.10 + rnd() * 0.12) * (depth ? 1 : 0.3));
@@ -135,6 +148,8 @@ function broadleaf(seed, o) {
     }
     const tip = depth >= 3 ? 0.012 : rad * 0.55;
     G.tube(wood, pts, t => { const r = lerp(rad, tip, t) * (depth === 0 ? 1 + 0.9 * Math.pow(1 - Math.min(1, t * 5), 2) : 1); return [r, r]; }, sides, bark, 0.5);
+    if (lite && depth < 3) G.tube(wood1, depth < 2 ? ends(pts) : [pts[0], pts[pts.length - 1]], t => { const r = lerp(rad, tip, t) * (depth === 0 && t === 0 ? 1.5 : 1); return [r, r]; }, [6, 4, 3][depth], bark, 0.5);
+    if (lite && depth === 0) G.tube(wood2, [pts[0], pts[pts.length - 1]], t => { const r = lerp(rad, tip, t) * 1.15; return [r, r]; }, 4, bark, 0.5);
     const at = t => { const f = t * segs, i = Math.min(segs - 1, Math.floor(f)); return [V.lerp(pts[i], pts[i + 1], f - i), V.norm(V.sub(pts[i + 1], pts[i]))]; };
     if (depth >= 2) {
       const n = depth === 2 ? 4 : 7;
@@ -152,9 +167,9 @@ function broadleaf(seed, o) {
     }
   };
   grow([0, -0.4, 0], V.norm([(rnd() - 0.5) * 0.16, 1, (rnd() - 0.5) * 0.16]), o.trunk, o.rad, 0);
-  return { wood: G.finish(wood), leaves: cardsGeo(cards, true) };
+  return Object.assign({ wood: G.finish(wood), leaves: cardsGeo(cards, true) }, lite && { mid: [G.finish(wood1), cardsGeo(cards, true, 96)], far: [G.finish(wood2), cardsGeo(cards, true, 24)] });
 }
-function pine(seed) {
+function pine(seed, lite) {
   const rnd = rng(seed), wood = G.make(), cards = [], bark = [0.36, 0.28, 0.24], H = 11;
   G.tube(wood, [[0, -0.4, 0], [0.05, H * 0.35, 0.03], [-0.03, H * 0.7, 0.02], [0, H, 0]], t => { const r = lerp(0.26, 0.03, t) * (1 + 0.8 * Math.pow(1 - Math.min(1, t * 6), 2)); return [r, r]; }, 8, bark, 0.5);
   let y = H * 0.20, tier = 0;
@@ -170,18 +185,19 @@ function pine(seed) {
     y += lerp(1.0, 0.5, t); tier++;
   }
   for (let i = 0; i < 4; i++) cards.push({ p: [0, H - 1.3, 0], u: V.norm([Math.cos(i * 1.57) * 0.25, 1, Math.sin(i * 1.57) * 0.25]), size: 1.9, r: [Math.sin(i * 1.57), 0, -Math.cos(i * 1.57)], cell: 0 });
-  return { wood: G.finish(wood), leaves: cardsGeo(cards, false) };
+  const stem = n => { const g = G.make(); G.tube(g, [[0, -0.4, 0], [0, H * 0.35, 0], [0, H, 0]], t => { const r = lerp(0.30, 0.03, t); return [r, r]; }, n, bark, 0.5); return G.finish(g); };
+  return Object.assign({ wood: G.finish(wood), leaves: cardsGeo(cards, false) }, lite && { mid: [stem(6), cardsGeo(cards, false, 70)], far: [stem(3), cardsGeo(cards, false, 22)] });
 }
-function bush(seed) {
+function bush(seed, keep) {
   const rnd = rng(seed), cards = [];
   for (let i = 0; i < 26; i++) {
     const d = rndDir(rnd); d[1] = Math.abs(d[1]) * 0.8 + 0.1; const n = V.norm(d);
     addCard(cards, [n[0] * 0.35, 0.05 + n[1] * 0.3, n[2] * 0.35], V.add(n, [0, 0.35, 0]), 0.75 + rnd() * 0.4, rnd);
   }
-  return cardsGeo(cards, true);
+  return cardsGeo(cards, true, keep);
 }
-function rock(seed) {
-  const rnd = rng(seed), geo = new THREE.IcosahedronGeometry(1, 3), p = geo.attributes.position, col = [];
+function rock(seed, detail = 3) {
+  const rnd = rng(seed), geo = new THREE.IcosahedronGeometry(1, detail), p = geo.attributes.position, col = [];
   const k = [1, 2, 3, 4, 5, 6].map(() => rnd() * 6.283), sq = [0.75 + rnd() * 0.5, 0.55 + rnd() * 0.3, 0.75 + rnd() * 0.5];
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -209,6 +225,27 @@ vec2 wIp=vec2(0.);
 float wSw=sin(uTime*1.1+wIp.x*.13+wIp.y*.11)+.45*sin(uTime*2.7+wIp.x*.31+1.);float wH=max(position.y,0.);
 transformed.xz+=vec2(.9,.45)*wSw*.0016*wH*wH;
 `;
+// Touch devices: where one version of a tree takes over from another, both are drawn for a few metres, each in a pattern of dots that
+// the other one fills in. uLod: fades in over x..y metres from the camera, out over z..w.
+const FADE_V = /* glsl */`
+#ifdef LODFADE
+{float d=distance(instanceMatrix[3].xz,uEye);vFade=vec2(clamp((d-uLod.x)/max(uLod.y-uLod.x,.001),0.,1.),clamp((uLod.w-d)/max(uLod.w-uLod.z,.001),0.,1.));}
+#endif
+`, FADE_F = /* glsl */`
+#ifdef LODFADE
+{float n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(n>=vFade.x||n<1.-vFade.y)discard;}
+#endif
+`;
+// eye: a THREE.Vector2 kept at the camera's x, z.
+function fading(m, eye) {
+  const own = m.onBeforeCompile, lod = m.userData.lod = new THREE.Vector4(-2, -1, 1e9, 1e9); m.defines = Object.assign(m.defines || {}, { LODFADE: 1 });
+  m.onBeforeCompile = (sh, r) => {
+    own.call(m, sh, r); sh.uniforms.uLod = { value: lod }; sh.uniforms.uEye = { value: eye };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uLod;uniform vec2 uEye;varying vec2 vFade;').replace('#include <begin_vertex>', FADE_V + '#include <begin_vertex>');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFade;').replace('#include <clipping_planes_fragment>', FADE_F + '#include <clipping_planes_fragment>');
+  };
+  m.customProgramCacheKey = () => 'fade' + own.toString(); return m;
+}
 function woodMaterial(U, bark) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, bumpMap: bark, bumpScale: 2.5, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = sh => {
@@ -239,15 +276,17 @@ function leafMaterial(U, map) {
 /* ---------- instances ---------- */
 const CAP = { treeA: 260, treeB: 260, treeC: 260, pine: 420, bush: 340, rock: 100 };
 const sets = {};
-let grass = null;
-export function init(scene, U) {
+let grass = null, flat = null;
+// lite: the touch devices' own way of drawing (lite.js), or null on desktop.
+export function init(scene, U, lite) {
   const atlas = leafAtlas(), pines = pineTex(), bark = barkTex();
   const woodM = woodMaterial(U, bark), leafM = leafMaterial(U, atlas), pineM = leafMaterial(U, pines);
   const rockM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
-  const A = broadleaf(11, { trunk: 3.6, rad: 0.30, limbs: 4, limbLen: 0.95, spread: 0.75, leaf: 1.75 });
-  const B = broadleaf(23, { trunk: 4.6, rad: 0.26, limbs: 3, limbLen: 0.85, spread: 0.60, leaf: 1.65 });
-  const C = broadleaf(37, { trunk: 2.8, rad: 0.34, limbs: 5, limbLen: 1.05, spread: 0.95, leaf: 1.85 });
-  const Pn = pine(5);
+  const A = broadleaf(11, { trunk: 3.6, rad: 0.30, limbs: 4, limbLen: 0.95, spread: 0.75, leaf: 1.75 }, !!lite);
+  const B = broadleaf(23, { trunk: 4.6, rad: 0.26, limbs: 3, limbLen: 0.85, spread: 0.60, leaf: 1.65 }, !!lite);
+  const C = broadleaf(37, { trunk: 2.8, rad: 0.34, limbs: 5, limbLen: 1.05, spread: 0.95, leaf: 1.85 }, !!lite);
+  const Pn = pine(5, !!lite);
+  if (lite) { initLite(lite, { A, B, C, Pn }, U, { atlas, pines, bark }); grass = makeGrass(U, true); scene.add(grass); return { grass }; }
   const parts = { treeA: [[A.wood, woodM], [A.leaves, leafM, 1]], treeB: [[B.wood, woodM], [B.leaves, leafM, 1]], treeC: [[C.wood, woodM], [C.leaves, leafM, 1]],
     pine: [[Pn.wood, woodM], [Pn.leaves, pineM, 1]], bush: [[bush(3), leafM, 1]], rock: [[rock(8), rockM]] };
   for (const t of VEG) {
@@ -263,6 +302,7 @@ export function init(scene, U) {
 const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), COL = new THREE.Color();
 // Re-fill the instance buffers from the loaded chunks.
 export function refresh(chunks) {
+  if (flat) { fill(chunks); return; }
   for (const t of VEG) {
     let n = 0; const ms = sets[t];
     for (const c of chunks.values()) for (const it of c.inst[t]) {
@@ -275,9 +315,41 @@ export function refresh(chunks) {
   }
 }
 
+/* ---------- touch devices: the same plants, in the same places, but handed to lite.js to deal out to the three passes ---------- */
+const NEAR = 62, MID = 150, BAND = 12;                                       // the full tree up to NEAR metres, the middle one up to MID, the far one beyond
+function initLite(lite, trees, U, tex) {
+  const eye = lite.eye(new THREE.Vector2()); flat = {};
+  const wood = bark => fading(woodMaterial(U, bark), eye), leaf = map => fading(leafMaterial(U, map), eye), stone = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }); m.onBeforeCompile = () => {}; return fading(m, eye); };
+  const simpleWood = () => { const m = woodMaterial(U, null); return fading(m, eye); };
+  const radius = geos => { const s = new THREE.Box3(); for (const g of geos) { g.computeBoundingBox(); s.union(g.boundingBox); } const c = s.getCenter(new THREE.Vector3()); return { mid: c.y, r: s.getSize(new THREE.Vector3()).length() / 2 + Math.hypot(c.x, c.z) }; };
+  for (const t of VEG) {
+    const f = flat[t] = { n: 0, mat: new Float32Array(CAP[t] * 16), col: new Float32Array(CAP[t] * 3) }, src = () => f;
+    const T = { treeA: trees.A, treeB: trees.B, treeC: trees.C, pine: trees.Pn }[t];
+    if (T) {
+      const map = t === 'pine' ? tex.pines : tex.atlas, mid = () => [[T.mid[0], simpleWood()], [T.mid[1], leaf(map), 1]], far = () => [[T.far[0], simpleWood()], [T.far[1], leaf(map), 1]];
+      lite.add({ src, cap: CAP[t], ...radius([T.wood, T.leaves]), plants: true, main: [[NEAR, BAND, [[T.wood, wood(tex.bark)], [T.leaves, leaf(map), 1]]], [MID, 20, mid()], [1e9, 0, far()]],
+        mirror: [[45, 9, mid()], [170, 30, far()]], shadow: [[T.mid[0], new THREE.MeshStandardMaterial()], [T.mid[1], leafMaterial(U, map)]] });
+    } else {
+      const bush_ = t === 'bush', g = bush_ ? [bush(3), bush(3, 9)] : [rock(8), rock(8, 1)], mt = () => (bush_ ? leaf(tex.atlas) : stone()), p = (i) => [[g[i], mt(), bush_ ? 1 : 0]];
+      lite.add({ src, cap: CAP[t], ...radius([g[0]]), plants: true, main: [[NEAR, BAND, p(0)], [1e9, 0, p(1)]], mirror: [[110, 25, p(1)]], shadow: [[g[bush_ ? 0 : 1], bush_ ? leafMaterial(U, tex.atlas) : new THREE.MeshStandardMaterial()]] });
+    }
+  }
+}
+function fill(chunks) {
+  for (const t of VEG) {
+    const f = flat[t]; f.n = 0;
+    for (const c of chunks.values()) for (const it of c.inst[t]) {
+      if (f.n >= CAP[t]) break;
+      M4.compose(P3.set(it.x, it.y, it.z), QT.setFromAxisAngle(UP, it.rot), S3.set(it.s, it.s * (t === 'rock' ? 0.8 : 1), it.s)).toArray(f.mat, f.n * 16);
+      COL.setRGB(it.tint[0], it.tint[1], it.tint[2], THREE.SRGBColorSpace).toArray(f.col, f.n * 3); f.n++;
+    }
+  }
+}
+
 /* ---------- grass: tufts on a grid that follows the camera, placed and bent in the vertex shader ---------- */
-function makeGrass(U) {
-  const q = new URLSearchParams(location.search), GN = Number(q.get('grass') || 120), GS = 0.40, rnd = rng(31), g = G.make();
+// lite: a smaller patch, nearly as dense and full right up to its edge, whose size can still be turned down while playing (mesh.userData.size).
+function makeGrass(U, lite) {
+  const q = new URLSearchParams(location.search), GN = Number(q.get('grass') || (lite ? 66 : 120)), size = { value: GN }, GS = lite ? 0.45 : 0.40, rnd = rng(31), g = G.make();
   for (let b = 0; b < 7; b++) {
     const a = b / 7 * 6.283 + rnd(), r = b === 0 ? 0 : 0.05 + rnd() * 0.10, hgt = 0.22 + rnd() * 0.22, w = 0.022 + rnd() * 0.012, lean = 0.10 + rnd() * 0.16;
     const cx = Math.cos(a), sx = Math.sin(a), bx = cx * r, bz = sx * r, tx = -sx, tz = cx, i0 = g.p.length / 3;
@@ -291,11 +363,11 @@ function makeGrass(U) {
   geo.instanceCount = GN * GN;
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uBio: UBIO, uTime: U.time, uGrassC: U.grassC, uPl: U.pl });
+    Object.assign(sh.uniforms, { uBio: UBIO, uTime: U.time, uGrassC: U.grassC, uPl: U.pl }); if (lite) sh.uniforms.GN = size;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 uniform float uTime;uniform vec2 uGrassC;uniform vec3 uPl;varying vec3 vGCol;varying float vGT;
-const float GN=${GN.toFixed(1)};const float GS=${GS.toFixed(3)};
+${lite ? 'uniform float GN;' : `const float GN=${GN.toFixed(1)};`}const float GS=${GS.toFixed(3)};
 ${NOISE}${TERRAIN}`)
       .replace('#include <beginnormal_vertex>', `
 float gid=float(gl_InstanceID);vec2 gc=vec2(mod(gid,GN),floor(gid/GN))-GN*.5;
@@ -303,7 +375,7 @@ vec2 cell=floor(uGrassC/GS)+gc;vec2 gp=(cell+vec2(hash21(cell),hash21(cell+7.3))
 float gd=roadD(gp);float gh=terrainH(gp);float ge=.5;
 vec3 gn=normalize(vec3(terrainH(gp-vec2(ge,0.))-terrainH(gp+vec2(ge,0.)),2.*ge,terrainH(gp-vec2(0.,ge))-terrainH(gp+vec2(0.,ge))));
 float gdist=length(gp-uGrassC);float gr=hash21(cell+3.1);
-float gsc=smoothstep(GN*.5*GS,GN*.5*GS*.55,gdist)*smoothstep(RW+.75,RW+1.5,abs(gd)+(gr-.5)*.5)*smoothstep(SEA+1.7,SEA+2.9,gh)*smoothstep(.70,.80,gn.y);
+float gsc=smoothstep(GN*.5*GS,GN*.5*GS*${lite ? '.8' : '.55'},gdist)*smoothstep(RW+.75,RW+1.5,abs(gd)+(gr-.5)*.5)*smoothstep(SEA+1.7,SEA+2.9,gh)*smoothstep(.70,.80,gn.y);
 gsc*=(.5+.6*gr*gr+.35*smoothstep(.45,.7,vnoise(gp*.23)))*(.45+.55*smoothstep(RW+1.,RW+5.,abs(gd)));
 float ga_=hash21(cell+1.7)*6.283;mat2 grot=mat2(cos(ga_),-sin(ga_),sin(ga_),cos(ga_));
 vec3 lp=position;lp.xz=grot*lp.xz;lp*=gsc;
@@ -322,5 +394,7 @@ vec3 objectNormal=gn;`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
   };
   const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.userData.noReflect = true;
+  // how far ahead of the camera the patch is centred: on touch, far enough that hardly any of it is wasted behind you
+  mesh.userData.ahead = () => (lite ? size.value * GS * 0.42 : 16); mesh.userData.size = n => { size.value = n; geo.instanceCount = n * n; }; mesh.userData.full = GN;
   return mesh;
 }

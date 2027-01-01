@@ -13,6 +13,7 @@ import { makeAudio } from './audio.js';
 import { makeFoes, foeColor } from './foes.js';
 import { mountHud } from './hud.js';
 import { isTouch, makeTouch } from './touch.js';
+import { makeLite } from './lite.js';
 import { packState, validState, makeRemote } from './remote.js';
 
 // How the other riders look: hair colour, a tint for the clothes, and the colour of the name over their head.
@@ -48,18 +49,20 @@ try {
   patchFog();
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0xffffff, 0.001);       // switches fog on; the look comes from patchFog
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 1500);
-  const post = makePost(renderer);
+  const post = makePost(renderer, onTouch);
   // Uniforms shared by several materials.
   const U = { wx: { value: new THREE.Vector4(0.5, 0.6, 0.7, 0) }, time: { value: 0 }, refl: { value: post.reflRT.texture }, reflM: { value: post.reflM }, wet: { value: 1 },
     rip: { value: Array.from({ length: 32 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ripD: { value: Array.from({ length: 32 }, () => new THREE.Vector4()) }, grassC: { value: new THREE.Vector2() }, pl: { value: new THREE.Vector3() } };
 
   const pano = bakeSky(renderer, Number(q.get('pano') || 4096));
-  const sky = makeSky(pano), sea = makeSea(U, pano), lights = makeLights(scene);
+  const sky = makeSky(pano), sea = makeSea(U, pano), lights = makeLights(scene, onTouch);
+  const lite = onTouch ? makeLite({ scene, camera, sun: lights.sun }) : null;               // touch devices: what each pass draws (lite.js)
   scene.add(sky, sea);
   scene.environment = makeEnv(renderer, pano); scene.environmentIntensity = 0.55;
-  W.init(scene, U);
-  const veg = Veg.init(scene, U);
+  W.init(scene, U, onTouch);
+  const veg = Veg.init(scene, U, lite);
   const fx = makeFx(scene), sfx = makeAudio(), foes = makeFoes(scene), obst = makeObst(scene);
+  if (lite) for (const m of scene.children.filter(o => o.isInstancedMesh && o.layers.isEnabled(0))) lite.adopt(m);      // cars, barriers, cones and spirits
   const pickN = (v, n) => { v = Math.round(Number(v)); return v >= 0 && v < n ? v : 0; };
   // Dresses a rider: which avatar, which deck. Safe to call again at any time; the old ones are thrown away.
   function wear(a, char, deck) {
@@ -291,8 +294,9 @@ try {
       for (let i = 0; i < 3; i++) { const c = CONF[Math.floor(fx.rnd() * CONF.length)], zz = pl.z + 2 + fx.rnd() * 16, xx = W.laneX((fx.rnd() - 0.5) * 12, zz);
         fx.emit({ kind: KIND.LEAF, p: [xx, W.roadY(zz) + 4 + fx.rnd() * 3, zz], v: [(fx.rnd() - 0.5) * 3, -0.5 - fx.rnd(), (fx.rnd() - 0.5) * 3 + sp * 0.4], size: 0.07 + fx.rnd() * 0.05, life: 3 + fx.rnd() * 2, col: c, grav: 1.6, drag: 1.2 }); } }
     if (ev.pop !== undefined) sfx.pop(ev.pop); if (ev.land) sfx.land(ev.land, W.puddle(pl.x, pl.z)); if (ev.push) sfx.push(); if (ev.rail) sfx.rail(); if (ev.bonk) sfx.bonk(); if (ev.splash) sfx.splash(1.5);
-    if (tr.toastNew && rider && (tr.toastCls === 'good' || tr.toastCls === 'gold')) rider.play(AURA[auraI++ % AURA.length], 0.3);      // landed it: show off a little
-    if (tr.toastNew && tr.toastCls === 'good') sfx.chime(3); if (tr.toastNew && tr.toastCls === 'gold') sfx.chime(4);
+    const fresh = tr.toastNew === true;                                                    // a message sounds once, however many steps pass before it is drawn
+    if (fresh && rider && (tr.toastCls === 'good' || tr.toastCls === 'gold')) rider.play(AURA[auraI++ % AURA.length], 0.3);      // landed it: show off a little
+    if (fresh && tr.toastCls === 'good') sfx.chime(3); if (fresh && tr.toastCls === 'gold') sfx.chime(4); if (fresh) tr.toastNew = 'heard';
     sfx.update({ speed: started ? sp : 0, boost: pl.boosting, dark: mood.exp < 0.86, rolling: pl.ground, grind: !!pl.grind, slide: pl.slide, wet, offroad: !pl.onRoad, rain: mood.rain, snow: mood.snow, night: mood.exp < 0.7 });
     achievements(dt, ev);
     pl.ev = {};
@@ -458,19 +462,30 @@ try {
   const send = (kind, data, to) => { if (opts.send) opts.send(kind, data, to); };
   const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
   const TMPQ = new THREE.Quaternion(), TMPV = new THREE.Vector3(), SUNV = new THREE.Vector3(...LOOK.sun), mN = new THREE.Vector3(), mP = new THREE.Vector3();
-  let last = 0, time = 0, fps = 60, hudT = 0, frameN = 0;
-  // Touch devices: when the frame rate stays low, draw fewer pixels, a step at a time. A step that does not help (a phone
-  // held at 30 by its battery saver, say) is undone, and that is the end of it.
-  const RES = [1, 0.85, 0.7, 0.55], ad = { i: 0, n: 0, t: 0, wait: 3, before: 0, done: !onTouch };
+  let last = 0, time = 0, fps = 60, frameT = 1 / 60, hudT = 0, frameN = 0;
+  // Touch devices: when the frame rate stays low, draw less, a step at a time: fewer pixels first, then trees, grass, shadows
+  // and the mirror. A step that does not help is undone, and the next kind is tried. A steady 30 is left alone: that is a
+  // phone held there by its battery saver, and giving up more would gain nothing.
+  const RES = [1, 0.85, 0.7, 0.55], ad = { i: 0, n: 0, t: 0, even: 0, wait: 3, before: 0, k: 0, undo: null, log: [], done: !onTouch };
+  const px = { kind: 'pixels', gain: 1.08, go() { ad.i++; }, undo() { ad.i--; } };
+  const STEPS = [px, px, px,
+    { kind: 'trees', gain: 1.03, go() { lite.q.tree = 0.6; }, undo() { lite.q.tree = 1; } },
+    { kind: 'grass', gain: 1.03, go() { veg.grass.userData.size(Math.round(veg.grass.userData.full * 0.7)); }, undo() { veg.grass.userData.size(veg.grass.userData.full); } },
+    { kind: 'shadows', gain: 1.03, go() { lite.q.shadow = 24; }, undo() { lite.q.shadow = 1e9; } },
+    { kind: 'mirror', gain: 1.03, go() { lite.q.mirror = 0.5; post.mirrorScale(0.25); }, undo() { lite.q.mirror = 1; post.mirrorScale(0.36); } }];
   function adaptRes(sec) {
     if (ad.done) return;
-    if (!started || menu || away || race.over || frozen > 0 || sec > 0.5) { ad.n = ad.t = 0; ad.wait = Math.max(ad.wait, 2); return; }
+    if (!started || menu || away || race.over || frozen > 0 || sec > 0.5) { ad.n = ad.t = ad.even = 0; ad.wait = Math.max(ad.wait, 2); return; }
     if (ad.wait > 0) { ad.wait -= sec; return; }
-    ad.n++; ad.t += sec; if (ad.t < 3) return;
-    const rate = ad.n / ad.t; ad.n = ad.t = 0;
-    if (ad.before && rate < ad.before * 1.08) { ad.i--; ad.done = true; return; }
-    ad.before = 0;
-    if (rate < 45) { if (ad.i < RES.length - 1) { ad.i++; ad.before = rate; ad.wait = 1.5; } else ad.done = true; }
+    ad.n++; ad.t += sec; if (sec > 0.029 && sec < 0.038) ad.even++; if (ad.t < 3) return;
+    const rate = ad.n / ad.t, capped = rate > 29 && rate < 31.5 && ad.even > ad.n * 0.9; ad.n = ad.t = ad.even = 0;
+    if (ad.undo) {                                                                         // did the last step help?
+      const s = ad.undo; ad.undo = null;
+      if (rate < ad.before * s.gain) { s.undo(); ad.log.push('-' + s.kind); while (STEPS[ad.k] && STEPS[ad.k].kind === s.kind) ad.k++; ad.wait = 1; if (ad.k >= STEPS.length) ad.done = true; return; }
+    }
+    if (rate >= 45 || capped) return;
+    const s = STEPS[ad.k++]; if (!s) { ad.done = true; return; }
+    s.go(); ad.log.push('+' + s.kind); ad.undo = s; ad.before = rate; ad.wait = 1.5;
   }
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, Number(q.get('dpr') || 1.5)) * RES[ad.i], w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
@@ -537,9 +552,10 @@ try {
       if (!near) continue;
       place(a, dt); a.tag.position.set(a.pl.x, a.pl.y + 1.82, a.pl.z);
     }
-    if (opts.send) { netT -= dt; if (netT <= 0) { netT = 1 / 15; opts.send('s', packState(pl, tr, input)); } }          // tell the others where you are, 15 times a second
+    netT -= dt;
     const c0 = cam.pos.slice(); updateCam(dt); if (dt > 0) fx.camVel.set((cam.pos[0] - c0[0]) / dt, (cam.pos[1] - c0[1]) / dt, (cam.pos[2] - c0[2]) / dt); fx.update(dt, time, W.h);
   }
+  function report() { if (opts.send && netT <= 0) { netT = 1 / 15; opts.send('s', packState(pl, tr, input)); } }          // tell the others where you are, 15 times a second, at most once a frame
   function draw(dt) {
     resize();
     camera.position.fromArray(cam.pos); camera.fov = onTouch && !menu && camera.aspect < 1 ? 2 * THREE.MathUtils.RAD2DEG * Math.atan(Math.tan(cam.fov / 2 * THREE.MathUtils.DEG2RAD) * (1.5 - 0.5 * camera.aspect)) : cam.fov; camera.up.set(0, 1, 0); camera.lookAt(cam.look[0], cam.look[1], cam.look[2]);
@@ -547,11 +563,12 @@ try {
     if (shake > 0.002) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= Math.exp(-dt * 9); }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     lights.follow(pl.x + Math.sin(pl.yaw) * 14, pl.y, pl.z + Math.cos(pl.yaw) * 14);
-    U.grassC.value.set(cam.pos[0] + Math.sin(cam.yaw) * 16, cam.pos[2] + Math.cos(cam.yaw) * 16); U.pl.value.set(pl.x, pl.y, pl.z);
+    const ga = veg.grass.userData.ahead(); U.grassC.value.set(cam.pos[0] + Math.sin(cam.yaw) * ga, cam.pos[2] + Math.cos(cam.yaw) * ga); U.pl.value.set(pl.x, pl.y, pl.z);
     renderer.shadowMap.needsUpdate = true;
     // mirror for the wet road: the road's own plane a few metres ahead of the rider
     const mz = pl.z + 3, sl = (W.roadY(mz + 0.5) - W.roadY(mz - 0.5));
     mN.set(0, 1, -sl).normalize(); mP.set(W.roadX(mz), W.roadY(mz) + 0.004, mz);
+    if (lite) lite.update(everyone, me, W.chunks, mN, mP, pl);
     post.mirror(scene, camera, mP, mN, [veg.grass, fx.mesh, sea], U);
     // post-process inputs
     const u = post.uniforms, sp = Math.abs(pl.v);
@@ -597,12 +614,18 @@ try {
     }
   }
   function frame(now) {
-    requestAnimationFrame(frame); adaptRes((now - last) / 1000);
-    const raw = Math.min(0.05, (now - last) / 1000 || 0.016); last = now; fps += (1 / Math.max(raw, 1e-3) - fps) * 0.05; frameN++;
+    requestAnimationFrame(frame); const real = last ? Math.max(0, now - last) / 1000 || 0.016 : 0.05; last = now; adaptRes(real);
+    frameT += (Math.min(real, 1) - frameT) * 0.05; fps = 1 / Math.max(frameT, 1e-3); frameN++;
+    // Keep up with the clock: a slow frame is played as several short steps, then drawn once. After a long stall (a hidden tab) only 0.25 s is made up.
+    const all = Math.min(0.25, real), n = Math.max(1, Math.ceil(all / 0.05 - 1e-3)); let sum = 0;
+    try { for (let i = 0; i < n; i++) sum += advance(all / n); report(); draw(sum); } catch (e) { fail(e); }
+  }
+  // One step of raw seconds. Returns how much game time that was.
+  function advance(raw) {
     // time: stopped for a few frames on a hit, then slow, easing back to full speed
     const tk = freezeT > 0 ? 0.02 : slowT > 0 ? lerp(1, slowK, clamp(slowT / 0.2, 0, 1)) : 1, dt = raw * TS * tk; if (freezeT > 0) freezeT -= raw; else if (slowT > 0) slowT -= raw;
     if (pow.t > 0) { pow.t -= raw; TMPV.set(pow.p[0], pow.p[1], pow.p[2]).project(camera); hudPow.style.left = ((TMPV.x * 0.5 + 0.5) * 100).toFixed(1) + '%'; hudPow.style.top = ((0.5 - TMPV.y * 0.5) * 100).toFixed(1) + '%'; if (pow.t <= 0.45 && !hudPow.classList.contains('fade')) hudPow.classList.add('fade'); }
-    try { simulate(dt); draw(dt); } catch (e) { fail(e); }
+    simulate(dt); return dt;
   }
   W.update(pl.z); Veg.refresh(W.chunks);
   if (q.get('warp')) { started = true; for (let i = 0; i < Number(q.get('warp')) * 60; i++) { game.step(1 / 60, i / 60); W.update(pl.z); } Veg.refresh(W.chunks); cam.pos = [pl.x, pl.y + 2, pl.z - 4]; cam.yaw = pl.yaw; started = !!q.get('auto'); }
@@ -651,7 +674,7 @@ try {
     if (on) { race.over = false; hudFin.classList.remove('show', 'final'); finShow = 0; started = false; frozen = 0; game.respawn(0, START_LANES[parkSlot]); letGo(); others.forEach((a, i) => { if (a.game) a.game.respawn(1.5 + i * 0.8, START_LANES[i + 1]); }); if (rider) rider.reset(); }
     else { cam.pos = [pl.x, pl.y + 2, pl.z - 5]; cam.yaw = pl.yaw; }
   }
-  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, away: v => { v = !!v; if (v !== away) { away = v; if (onTouch) letGo(); } }, res: () => RES[ad.i], dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
+  api = window.__kz = { peerJoin, peerLeave, peerState, peerEvent, peerLook, restart, setup, setRivals, race, obst, menu: setMenu, park, away: v => { v = !!v; if (v !== away) { away = v; if (onTouch) letGo(); } }, res: () => RES[ad.i], tier: () => ad.log.slice(), steps: STEPS, dbg: () => ({ started, frozen, menu, time }), setName: n => { me.name = cleanName(n); }, setLook: (c, d) => wear(me, c, d), volume: v => sfx.volume(v), chars: CHARS.map(c => c[1]), boards: BOARDS.map(b => b.name), biomes: PLACES, others, everyone, game, me, sfx, pl, cam, tr, input, rider, renderer, scene, W, foes, state: () => ({ x: pl.x, y: pl.y, z: pl.z, v: pl.v, ground: pl.ground, grind: !!pl.grind, score: tr.score, fps, frameN }),
     sim: s => { started = true; for (let i = 0; i < s * 60; i++) simulate(1 / 60); return window.__kz.state(); }, info: () => renderer.info.render };
   requestAnimationFrame(frame);
 } catch (e) { fail(e); }

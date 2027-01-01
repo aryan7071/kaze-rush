@@ -156,17 +156,18 @@ export function makeSea(U, pano) {
   return mesh;
 }
 
-export function makeLights(scene) {
+// lite: a touch device, where the shadow map is half the size each way.
+export function makeLights(scene, lite) {
   const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(...LOOK.sunCol), LOOK.sunPower);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = true; const SM = lite ? 1024 : 2048; sun.shadow.mapSize.set(SM, SM);
   const c = sun.shadow.camera; c.left = -46; c.right = 46; c.top = 46; c.bottom = -46; c.near = 1; c.far = 260; c.updateProjectionMatrix();
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; sun.shadow.radius = 2.5;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; sun.shadow.radius = lite ? 1.5 : 2.5;
   const hemi = new THREE.HemisphereLight(new THREE.Color().setRGB(...LOOK.skyCol), new THREE.Color().setRGB(...LOOK.groundCol), LOOK.hemiPower);
   scene.add(sun, sun.target, hemi);
   // Keep the shadow box centred a little ahead of the rider, moving in whole texels so shadow edges do not crawl.
   const S3 = new THREE.Vector3(...LOOK.sun), R = new THREE.Vector3(), Uv = new THREE.Vector3(), T = new THREE.Vector3();
   R.crossVectors(new THREE.Vector3(0, 1, 0), S3).normalize(); Uv.crossVectors(S3, R).normalize();
-  const texel = 92 / 2048;
+  const texel = 92 / SM;
   const follow = (x, y, z) => {
     T.set(x, y, z); const a = Math.round(T.dot(R) / texel) * texel, b = Math.round(T.dot(Uv) / texel) * texel, d = T.dot(S3);
     T.set(0, 0, 0).addScaledVector(R, a).addScaledVector(Uv, b).addScaledVector(S3, d);

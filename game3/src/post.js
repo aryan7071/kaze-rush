@@ -2,6 +2,7 @@
 // final pass (speed blur, depth of field, light shafts, ACES tone mapping, grade, vignette).
 import * as THREE from 'three';
 import { LOOK } from './sky.js';
+import { MIRROR } from './lite.js';
 
 const VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const DOWN = /* glsl */`varying vec2 vUv;uniform sampler2D tSrc;uniform vec2 uTexel;uniform float uThresh;
@@ -56,25 +57,32 @@ void main(){
   col+=(fract(sin(dot(vUv*uRes+uTime,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
   gl_FragColor=vec4(col,1.);}`;
 
-export function makePost(renderer) {
+// Touch devices: a pixel whose light could not be worked out (simplified shapes can have one now and then) counts as black,
+// so the glow cannot spread it into a square.
+const SAFE = 'vec4 safe(vec4 c){return all(greaterThan(c.rgb,vec3(-1.)))&&all(lessThan(c.rgb,vec3(65000.)))?c:vec4(0.);}\n';
+// lite: a touch device: fewer samples in the picture, the speed blur and the sun shafts, and a smaller mirror.
+export function makePost(renderer, lite) {
+  let mirrorK = lite ? 0.36 : 0.5; const FS = lite ? FINAL.replace('i<6;', 'i<4;').replace('*.022)', '*.0367)').replace('col/=6.', 'col/=4.').replace('i<12;', 'i<6;').replace('+n)/12.', '+n)/6.').replace('occ/12.', 'occ/6.')
+    .replace('texture2D(tScene,vUv-dc*rb*float(i)*.0367)', 'safe(texture2D(tScene,vUv-dc*rb*float(i)*.0367))').replace('void main(){', SAFE + 'void main(){') : FINAL;
   const quadGeo = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene(), quad = new THREE.Mesh(quadGeo, null);
   quad.frustumCulled = false; sc.add(quad);
   const mk = fs => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThresh: { value: 0 } } });
-  const down = mk(DOWN), up = mk(UP);
+  const down = mk(lite ? DOWN.replace(/texture2D\((tSrc,[^;+]*?(?:\+uTexel\*vec2\([^)]*\))?)\)\.rgb/g, 'safe(texture2D($1)).rgb').replace('void main(){', SAFE + 'void main(){') : DOWN), up = mk(UP);
   up.blending = THREE.AdditiveBlending; up.transparent = true;
-  const fin = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FINAL, depthTest: false, depthWrite: false, uniforms: {
+  const fin = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false, uniforms: {
     tScene: { value: null }, tHalf: { value: null }, tQuarter: { value: null }, tBloom: { value: null }, tDepth: { value: null },
     uRes: { value: new THREE.Vector2() }, uCenter: { value: new THREE.Vector2(0.5, 0.45) }, uSunPos: { value: new THREE.Vector2() },
     uNear: { value: 0.2 }, uFar: { value: 1500 }, uFocus: { value: 4 }, uBlur: { value: 0 }, uSunVis: { value: 0 }, uTime: { value: 0 }, uDof: { value: 0.8 }, uFlash: { value: 0 },
     uWxFog: { value: new THREE.Vector3(0.5, 0.6, 0.7) }, uWxTint: { value: new THREE.Vector3(1, 1, 1) }, uWxDen: { value: 0 }, uWxSky: { value: 0 }, uWxSat: { value: 1 }, uRain: { value: 0 } } });
   const rtOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
-  const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4, depthBuffer: true });
+  const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: lite ? 2 : 4, depthBuffer: true });
   sceneRT.depthTexture = new THREE.DepthTexture(4, 4); sceneRT.depthTexture.type = THREE.UnsignedIntType;
   const reflRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
   const half = new THREE.WebGLRenderTarget(4, 4, rtOpt), quarter = new THREE.WebGLRenderTarget(4, 4, rtOpt), bloom = [0, 1, 2, 3, 4].map(() => new THREE.WebGLRenderTarget(4, 4, rtOpt));
   let W = 4, H = 4;
+  const sizeMirror = () => reflRT.setSize(Math.max(2, Math.floor(W * mirrorK)), Math.max(2, Math.floor(H * mirrorK)));
   function resize(w, h) {
-    W = w; H = h; sceneRT.setSize(w, h); reflRT.setSize(w >> 1, h >> 1); half.setSize(w >> 1, h >> 1); quarter.setSize(w >> 2, h >> 2);
+    W = w; H = h; sceneRT.setSize(w, h); sizeMirror(); half.setSize(w >> 1, h >> 1); quarter.setSize(w >> 2, h >> 2);
     bloom.forEach((b, i) => b.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))));
     fin.uniforms.uRes.value.set(w, h);
   }
@@ -85,8 +93,10 @@ export function makePost(renderer) {
   }
 
   /* ---- planar mirror ---- */
+  const mirrorScale = k => { mirrorK = k; sizeMirror(); };
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
-  const mcam = new THREE.PerspectiveCamera(), reflM = new THREE.Matrix4();
+  const mcam = new THREE.PerspectiveCamera(); if (lite) mcam.layers.enable(MIRROR);
+  const reflM = new THREE.Matrix4();
   const N = new THREE.Vector3(), P0 = new THREE.Vector3(), cpos = new THREE.Vector3(), view = new THREE.Vector3(), look = new THREE.Vector3(), tgt = new THREE.Vector3(), rot = new THREE.Matrix4();
   const plane = new THREE.Plane(), clip = new THREE.Vector4(), qv = new THREE.Vector4();
   // Renders the scene as seen in a mirror lying on the plane (point p, normal n) and fills reflM (world -> mirror texture coordinates).
@@ -122,5 +132,5 @@ export function makePost(renderer) {
     u.uNear.value = camera.near; u.uFar.value = camera.far;
     quad.material = fin; renderer.setRenderTarget(null); renderer.render(sc, cam);
   }
-  return { resize, mirror, render, reflRT, reflM, uniforms: fin.uniforms, size: () => [W, H] };
+  return { resize, mirror, mirrorScale, render, reflRT, reflM, uniforms: fin.uniforms, size: () => [W, H] };
 }

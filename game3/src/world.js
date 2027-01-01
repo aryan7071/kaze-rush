@@ -171,6 +171,13 @@ function terrainGeo(z0) {
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(roadX(z0 + CHUNK / 2), 0, z0 + CHUNK / 2), 420);
   return geo;
 }
+// Touch devices: the same piece of ground with a row every 10 m instead of every 2, for far away and for the mirror. It keeps
+// every column, so its edges meet the fine pieces without a gap.
+function terrainCoarse(fine) {
+  const geo = new THREE.BufferGeometry(), nc = COLS.length, step = 5, idx = []; geo.setAttribute('position', fine.attributes.position); geo.setAttribute('normal', fine.attributes.normal);
+  for (let j = 0; j < CHUNK / ROW; j += step) for (let i = 0; i < nc - 1; i++) { const a = j * nc + i, b = a + 1, d = a + nc * step, f = d + 1; idx.push(a, d, b, b, d, f); }
+  geo.setIndex(idx); return geo;
+}
 // The point d metres left of the centre line at z, lifted dy above the ground there.
 const P = (d, z, dy) => { const x = laneX(d, z); return [x, h(x, z) + dy, z]; };
 // A ramp: a straight wedge for a kicker (pw 1), curving up like a launch ramp for the big ones. Its top matches ground().
@@ -264,9 +271,9 @@ const BIO = [
 export const VEG = ['treeA', 'treeB', 'treeC', 'pine', 'bush', 'rock'];
 
 export const chunks = new Map();
-let scene, groundMat, propMat, glowMat;
-export function init(sc, U) {
-  scene = sc; groundMat = groundMaterial(U);
+let scene, groundMat, propMat, glowMat, lite = false;
+export function init(sc, U, onLite) {
+  scene = sc; lite = !!onLite; groundMat = groundMaterial(U);
   propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
   glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 }
@@ -317,7 +324,7 @@ export function stepTraffic(dt, z) {
     }
   }
 }
-function drop(c) { scene.remove(c.terrain, c.props, c.scen, c.glow); c.terrain.geometry.dispose(); c.props.geometry.dispose(); c.scen.geometry.dispose(); c.glow.geometry.dispose(); }
+function drop(c) { scene.remove(c.terrain, c.props, c.scen, c.glow); c.terrain.geometry.dispose(); c.props.geometry.dispose(); c.scen.geometry.dispose(); c.glow.geometry.dispose(); if (c.terrainFar) { scene.remove(c.terrainFar); c.terrainFar.geometry.dispose(); } }
 // Where woods grow: 0 in open meadow, 1 inside a wood. Trees gather into groves instead of dotting the hills evenly.
 const hsh = (i, j) => { let v = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0; v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
 function vn(x, z) {
@@ -373,6 +380,8 @@ function build(k) {
     put('bush', x, z, s, pick(b.bush || b.tint));
   }
   const terrain = new THREE.Mesh(terrainGeo(z0), groundMat); terrain.receiveShadow = true; terrain.matrixAutoUpdate = false;
+  let terrainFar = null;
+  if (lite) { terrainFar = new THREE.Mesh(terrainCoarse(terrain.geometry), groundMat); terrainFar.receiveShadow = true; terrainFar.matrixAutoUpdate = false; terrain.frustumCulled = terrainFar.frustumCulled = false; scene.add(terrainFar); }
   const props = new THREE.Mesh(propsGeo(z0, rnd, rails, ramps, { fin, mega }), propMat); props.castShadow = props.receiveShadow = true; props.matrixAutoUpdate = false; props.frustumCulled = false;
   // foes: lines of drones hovering beside your lane at kicking height, and a few up in the air past a big ramp
   if (k >= 1 && !fin) {
@@ -408,7 +417,7 @@ function build(k) {
   const scen = new THREE.Mesh(sc.geo, propMat); scen.castShadow = scen.receiveShadow = true; scen.matrixAutoUpdate = false; scen.frustumCulled = false;
   const glow = new THREE.Mesh(sc.glow, glowMat); glow.matrixAutoUpdate = false; glow.frustumCulled = false;
   scene.add(terrain, props, scen, glow);
-  return { k, z0, inst, col, rails, ramps, foes, obs, terrain, props, scen, glow };
+  return { k, z0, inst, col, rails, ramps, foes, obs, terrain, terrainFar, props, scen, glow };
 }
 // Streams chunks around z; returns true when the set changed. After the first call at most one chunk is built per frame.
 export function update(z) {
